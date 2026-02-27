@@ -1,0 +1,120 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/bdunn313/repolab/internal/config"
+	"github.com/charmbracelet/huh"
+	"github.com/spf13/cobra"
+)
+
+var initCmd = &cobra.Command{
+	Use:   "init",
+	Short: "Initialize repolab configuration",
+	Long:  "Interactive setup: configure the labs directory and register repos.",
+	RunE:  runInit,
+}
+
+func runInit(cmd *cobra.Command, args []string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	labsDir := cfg.LabsDir
+
+	fmt.Println("Welcome to repolab! Let's set things up.\n")
+
+	err = huh.NewForm(
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Labs directory").
+				Description("Where should labs be created?").
+				Value(&labsDir),
+		),
+	).Run()
+	if err != nil {
+		return err
+	}
+
+	// Expand ~ if present
+	if len(labsDir) > 1 && labsDir[:2] == "~/" {
+		home, _ := os.UserHomeDir()
+		labsDir = home + labsDir[1:]
+	}
+
+	cfg.LabsDir = labsDir
+
+	// Repo registration
+	addMore := true
+	for addMore {
+		var repoPath string
+		var confirmed bool
+
+		err = huh.NewForm(
+			huh.NewGroup(
+				huh.NewInput().
+					Title("Register a repo (leave blank to finish)").
+					Description("Absolute path to a git repository").
+					Value(&repoPath),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
+
+		if repoPath == "" {
+			break
+		}
+
+		// Expand ~
+		if len(repoPath) > 1 && repoPath[:2] == "~/" {
+			home, _ := os.UserHomeDir()
+			repoPath = home + repoPath[1:]
+		}
+
+		// Verify it exists
+		if _, err := os.Stat(repoPath); os.IsNotExist(err) {
+			fmt.Printf("  Warning: %s does not exist\n", repoPath)
+			err = huh.NewForm(
+				huh.NewGroup(
+					huh.NewConfirm().
+						Title("Add it anyway?").
+						Value(&confirmed),
+				),
+			).Run()
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				continue
+			}
+		}
+
+		cfg.Repos = append(cfg.Repos, config.RepoEntry{Path: repoPath})
+		fmt.Printf("  + %s\n", repoPath)
+
+		err = huh.NewForm(
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title("Add another repo?").
+					Value(&addMore),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
+	}
+
+	if err := config.Save(cfg); err != nil {
+		return fmt.Errorf("saving config: %w", err)
+	}
+
+	cfgDir, _ := config.Dir()
+	fmt.Printf("\nConfig saved to %s/config.toml\n", cfgDir)
+	fmt.Printf("Labs directory: %s\n", cfg.LabsDir)
+	fmt.Printf("Registered repos: %d\n", len(cfg.Repos))
+
+	return nil
+}

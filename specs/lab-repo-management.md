@@ -1,0 +1,45 @@
+# Lab Repo Management Commands
+
+## Status
+Not yet implemented. Lab creation supports picking repos upfront, but there's no
+way to add or remove repos from an existing lab after creation.
+
+## Goal
+Allow users to evolve a lab's repo set without tearing it down and recreating it.
+
+## Commands to Add
+
+### `repolab lab add-repo <lab-name>`
+1. Load the lab's `.repolab.yml` state
+2. Present a `huh` multi-select of registered repos **not already in the lab**
+3. For each selected repo:
+   - Compute worktree path (`<worktree_dir>/<repo-name>` relative to lab dir)
+   - Run `git -C <repo-path> worktree add -b repolab/<lab>/<repo> <abs-path> HEAD`
+   - Append a new `RepoState` entry to the lab's state file
+4. Run a `post-add-repo` hook (stub it for now, consistent with existing hook stubs)
+5. Print success
+
+### `repolab lab remove-repo <lab-name>`
+1. Load the lab's `.repolab.yml` state
+2. Present a `huh` multi-select of repos currently in the lab
+3. Confirm removal (destructive — removes worktree and branch)
+4. For each selected repo:
+   - `git -C <repo-path> worktree remove --force <abs-worktree-path>`
+   - `git -C <repo-path> branch -D <branch>`
+   - Remove the entry from state's `repos` slice
+5. Write updated state file
+6. Run a `post-remove-repo` hook stub
+
+## Key Files
+
+- `cmd/lab/lab.go` — register the two new subcommands
+- `cmd/lab/add_repo.go` — new file
+- `cmd/lab/remove_repo.go` — new file
+- `internal/lab/lab.go` — add `AddRepo(labDir, repoPath string)` and `RemoveRepo(labDir, repoName string)` functions
+- `internal/lab/state.go` — already has `ReadState`/`WriteState`; no changes needed
+- `internal/hooks/hooks.go` — add `EventPostAddRepo` and `EventPostRemoveRepo` constants
+
+## Notes
+- The template's `worktree_dir` is stored in `.repolab.tpl.yml` but NOT currently persisted in the lab state file. Consider adding a `WorktreeDir` field to `State` so `add-repo` knows where to place new worktrees without re-reading the template.
+- If a registered repo is already in the lab, filter it out of the add-repo selector.
+- If the worktree dir doesn't exist yet (e.g. for edge-case templates), create it.

@@ -1,0 +1,3 @@
+name: multi-repo
+description: "Multi-repo analysis lab with shared analysis folder"
+worktree_dir: "repos"

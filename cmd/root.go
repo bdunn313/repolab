@@ -1,0 +1,28 @@
+package cmd
+
+import (
+	"os"
+
+	"github.com/bdunn313/repolab/cmd/lab"
+	"github.com/bdunn313/repolab/cmd/template"
+	"github.com/spf13/cobra"
+)
+
+var rootCmd = &cobra.Command{
+	Use:   "repolab",
+	Short: "Spin up isolated multi-repo lab environments",
+	Long: `repolab creates ephemeral lab environments for multi-repo work
+with AI code assistants. Labs are template-driven and backed by git worktrees.`,
+}
+
+func Execute() {
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+
+func init() {
+	rootCmd.AddCommand(initCmd)
+	rootCmd.AddCommand(lab.Cmd)
+	rootCmd.AddCommand(template.Cmd)
+}

@@ -1,0 +1,57 @@
+// Package git wraps git CLI commands for worktree lifecycle management.
+// All operations shell out to the system git binary via exec.Command.
+package git
+
+import (
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// RepoName returns the base name of the repo from its path.
+func RepoName(repoPath string) string {
+	base := filepath.Base(repoPath)
+	// Strip common .git suffix if bare repo
+	return strings.TrimSuffix(base, ".git")
+}
+
+// AddWorktree creates a new worktree with a new branch at the given path.
+// repoPath: absolute path to the source repo
+// worktreePath: absolute path where the worktree should be created
+// branch: name of the new branch to create
+func AddWorktree(repoPath, worktreePath, branch string) error {
+	cmd := exec.Command("git", "-C", repoPath, "worktree", "add", "-b", branch, worktreePath, "HEAD")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git worktree add failed: %w\n%s", err, string(out))
+	}
+	return nil
+}
+
+// RemoveWorktree removes an existing worktree (force removes it).
+// repoPath: absolute path to the source repo
+// worktreePath: absolute path of the worktree to remove
+func RemoveWorktree(repoPath, worktreePath string) error {
+	cmd := exec.Command("git", "-C", repoPath, "worktree", "remove", "--force", worktreePath)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git worktree remove failed: %w\n%s", err, string(out))
+	}
+	return nil
+}
+
+// DeleteBranch deletes a local branch in the given repo.
+func DeleteBranch(repoPath, branch string) error {
+	cmd := exec.Command("git", "-C", repoPath, "branch", "-D", branch)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git branch -D failed: %w\n%s", err, string(out))
+	}
+	return nil
+}
+
+// BranchName returns the standardized branch name for a lab/repo pair.
+func BranchName(labName, repoName string) string {
+	return fmt.Sprintf("repolab/%s/%s", labName, repoName)
+}

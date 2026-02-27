@@ -1,0 +1,219 @@
+// Package template handles discovery and rendering of repolab lab templates.
+// Templates are directories containing a .repolab.tpl.yml metadata file and
+// any files to copy into the lab, rendered via Go's text/template engine.
+// Built-in templates are embedded in the binary via go:embed.
+package template
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"text/template"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const metaFileName = ".repolab.tpl.yml"
+const embeddedRoot = "templates"
+
+// Meta holds a template's metadata from .repolab.tpl.yml.
+type Meta struct {
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+	WorktreeDir string `yaml:"worktree_dir"`
+}
+
+// Template represents a discovered lab template.
+type Template struct {
+	Meta Meta
+	// FS is the filesystem rooted at the template directory.
+	FS fs.FS
+	// Dir is the absolute path for user-defined templates (empty for embedded).
+	Dir string
+}
+
+// Vars are the template variables available in all template files.
+type Vars struct {
+	LabName string
+	Date    string
+	Repos   []RepoVar
+}
+
+// RepoVar is the per-repo info available in templates.
+type RepoVar struct {
+	Name         string
+	Path         string
+	WorktreePath string
+	Branch       string
+}
+
+// NewVars builds template variables for a lab.
+func NewVars(labName string, repos []RepoVar) Vars {
+	return Vars{
+		LabName: labName,
+		Date:    time.Now().Format(time.RFC3339),
+		Repos:   repos,
+	}
+}
+
+// List returns all available templates: embedded first, then user-defined.
+func List(userTemplatesDir string) ([]*Template, error) {
+	var result []*Template
+
+	// Embedded templates
+	embedded, err := listEmbedded()
+	if err != nil {
+		return nil, err
+	}
+	result = append(result, embedded...)
+
+	// User templates dir (if configured)
+	if userTemplatesDir != "" {
+		user, err := listUserDir(userTemplatesDir)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, user...)
+	}
+
+	return result, nil
+}
+
+// FindByName returns the template with the given name.
+func FindByName(name, userTemplatesDir string) (*Template, error) {
+	templates, err := List(userTemplatesDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range templates {
+		if t.Meta.Name == name {
+			return t, nil
+		}
+	}
+	return nil, fmt.Errorf("template %q not found", name)
+}
+
+// ReadAgentsMD returns the rendered AGENTS.md content (as raw bytes, no template rendering).
+func ReadAgentsMD(t *Template) (string, error) {
+	data, err := fs.ReadFile(t.FS, "AGENTS.md")
+	if err != nil {
+		return "", fmt.Errorf("reading AGENTS.md: %w", err)
+	}
+	return string(data), nil
+}
+
+// Render applies the template to destDir using the provided vars.
+// It copies all files from the template (excluding the meta file),
+// rendering each file's content through text/template.
+func Render(t *Template, destDir string, vars Vars) error {
+	return fs.WalkDir(t.FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		// Skip the meta file and .gitkeep placeholders
+		if d.Name() == metaFileName {
+			return nil
+		}
+
+		destPath := filepath.Join(destDir, path)
+
+		if d.IsDir() {
+			return os.MkdirAll(destPath, 0o755)
+		}
+
+		// Read source
+		src, err := fs.ReadFile(t.FS, path)
+		if err != nil {
+			return fmt.Errorf("reading template file %s: %w", path, err)
+		}
+
+		// If .gitkeep, just create an empty file (don't render template syntax)
+		if d.Name() == ".gitkeep" {
+			return os.WriteFile(destPath, []byte{}, 0o644)
+		}
+
+		// Render through text/template
+		tmpl, err := template.New(path).Parse(string(src))
+		if err != nil {
+			return fmt.Errorf("parsing template %s: %w", path, err)
+		}
+
+		f, err := os.Create(destPath)
+		if err != nil {
+			return fmt.Errorf("creating %s: %w", destPath, err)
+		}
+		defer f.Close()
+
+		if err := tmpl.Execute(f, vars); err != nil {
+			return fmt.Errorf("rendering template %s: %w", path, err)
+		}
+
+		return nil
+	})
+}
+
+// listEmbedded discovers templates from the embedded FS.
+func listEmbedded() ([]*Template, error) {
+	entries, err := fs.ReadDir(embeddedTemplates, embeddedRoot)
+	if err != nil {
+		return nil, fmt.Errorf("reading embedded templates: %w", err)
+	}
+
+	var result []*Template
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		sub, err := fs.Sub(embeddedTemplates, filepath.Join(embeddedRoot, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		meta, err := readMeta(sub)
+		if err != nil {
+			return nil, fmt.Errorf("embedded template %s: %w", e.Name(), err)
+		}
+		result = append(result, &Template{Meta: meta, FS: sub})
+	}
+	return result, nil
+}
+
+// listUserDir discovers templates from a directory on disk.
+func listUserDir(dir string) ([]*Template, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	var result []*Template
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		tplDir := filepath.Join(dir, e.Name())
+		sub := os.DirFS(tplDir)
+		meta, err := readMeta(sub)
+		if err != nil {
+			return nil, fmt.Errorf("user template %s: %w", e.Name(), err)
+		}
+		result = append(result, &Template{Meta: meta, FS: sub, Dir: tplDir})
+	}
+	return result, nil
+}
+
+func readMeta(tplFS fs.FS) (Meta, error) {
+	data, err := fs.ReadFile(tplFS, metaFileName)
+	if err != nil {
+		return Meta{}, fmt.Errorf("reading %s: %w", metaFileName, err)
+	}
+	var m Meta
+	if err := yaml.Unmarshal(data, &m); err != nil {
+		return Meta{}, fmt.Errorf("parsing %s: %w", metaFileName, err)
+	}
+	return m, nil
+}
