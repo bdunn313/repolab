@@ -1,7 +1,19 @@
 # Unit Testing: Data Layer & Template Rendering
 
 ## Status
-No tests exist. This spec covers the highest-ROI targets: the persistence layer,
+**IMPLEMENTED** — all three test files exist and pass (`go test ./internal/...`).
+
+### Completed
+- `internal/lab/state_test.go` — round-trip, file creation, missing file, empty repos
+- `internal/template/template_test.go` — readMeta (valid/missing/invalid YAML), Render (var substitution, skips meta, subdirectories, gitkeep, invalid syntax), List smoke test
+- `internal/git/worktree_test.go` — BranchName and RepoName table-driven tests
+
+### Remaining / Future Work
+- Optional config testability refactor (`loadFrom(cfgDir string)`) — useful if config-management spec is implemented
+
+---
+
+This spec covers the highest-ROI targets: the persistence layer,
 the template rendering engine, and pure utility functions.
 
 ## Guiding Principle

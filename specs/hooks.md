@@ -1,7 +1,24 @@
 # Lifecycle Hooks
 
 ## Status
-`internal/hooks/hooks.go` exists with `Run(event, labPath string) error` stubbed as a no-op.
+**IMPLEMENTED** — 2026-02-27
+
+### Completed
+- `internal/hooks/hooks.go` — full implementation replacing the no-op stub
+  - `Run()` searches lab-local then global config hooks dir, runs first executable found
+  - `hookPaths()` returns candidates in priority order using `config.Dir()`
+  - `isExecutable()` checks file exists, is regular file, and has execute bit set
+  - `exec()` runs the script with `REPOLAB_LAB_NAME`, `REPOLAB_LAB_DIR`, `REPOLAB_EVENT` env vars; non-zero exit prints a warning to stderr but does not fail the lab lifecycle
+- Builds cleanly; all `./internal/...` tests pass
+
+### Remaining / Future Work
+- `post-add-repo` and `post-remove-repo` events (pending `specs/lab-repo-management.md`)
+- `--no-hooks` flag on commands for debugging (optional quality-of-life)
+- Unit tests for hooks (require a real executable on disk; integration-level)
+
+---
+
+`internal/hooks/hooks.go` previously existed with `Run(event, labPath string) error` stubbed as a no-op.
 All call sites in `internal/lab/lab.go` already call `hooks.Run(...)` with the correct event names.
 
 ## Goal
