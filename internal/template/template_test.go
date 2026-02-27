@@ -150,6 +150,56 @@ func TestRender_InvalidTemplateSyntax(t *testing.T) {
 	}
 }
 
+func TestRenderFileToString_SubstitutesVars(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("# Lab: {{.LabName}}\n")},
+	}
+	tpl := &Template{
+		Meta: Meta{Name: "test", WorktreeDir: "repos"},
+		FS:   tplFS,
+	}
+	result, err := RenderFileToString(tpl, "AGENTS.md", Vars{LabName: "preview-lab"})
+	if err != nil {
+		t.Fatalf("RenderFileToString: %v", err)
+	}
+	if !strings.Contains(result, "preview-lab") {
+		t.Errorf("expected LabName substituted, got: %s", result)
+	}
+}
+
+func TestRenderFileToString_MissingFile(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	tpl := &Template{
+		Meta: Meta{Name: "test", WorktreeDir: "repos"},
+		FS:   tplFS,
+	}
+	result, err := RenderFileToString(tpl, "AGENTS.md", Vars{})
+	if err != nil {
+		t.Fatalf("expected no error for missing file, got: %v", err)
+	}
+	if result != "" {
+		t.Errorf("expected empty string for missing file, got: %s", result)
+	}
+}
+
+func TestRenderFileToString_InvalidSyntax(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"bad.md":           &fstest.MapFile{Data: []byte("{{.Unclosed")},
+	}
+	tpl := &Template{
+		Meta: Meta{Name: "test", WorktreeDir: "repos"},
+		FS:   tplFS,
+	}
+	_, err := RenderFileToString(tpl, "bad.md", Vars{})
+	if err == nil {
+		t.Error("expected error for invalid template syntax")
+	}
+}
+
 func TestList_ReturnsEmbeddedTemplates(t *testing.T) {
 	templates, err := List("")
 	if err != nil {

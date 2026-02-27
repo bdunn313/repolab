@@ -1,7 +1,20 @@
 # Advanced Template Features
 
 ## Status
-The current template system supports a single `worktree_dir` per template (e.g. `repos/`).
+**PARTIALLY IMPLEMENTED** — 2026-02-27
+
+### Completed
+- **AGENTS.md preview during `lab create`** (Priority 1) — after template and repo selection,
+  `cmd/lab/create.go` renders AGENTS.md with real vars (lab name, repo names, branches)
+  using the new `itemplate.RenderFileToString` helper, displays it in a lipgloss border,
+  then prompts `huh.Confirm` before proceeding; aborting exits cleanly without creating the lab.
+- `internal/template/template.go` — added `RenderFileToString(t, fileName, vars)` which
+  renders a single template file to a string (returns `""` if file absent, no error).
+- `internal/template/template_test.go` — three new tests for `RenderFileToString`
+  (var substitution, missing file returns empty, invalid syntax returns error).
+
+### Remaining / Future Work
+The original template system supports a single `worktree_dir` per template (e.g. `repos/`).
 All repos are placed flat inside that directory. Templates are fully embedded and rendered
 via Go's `text/template`.
 

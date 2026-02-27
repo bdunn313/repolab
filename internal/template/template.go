@@ -5,6 +5,7 @@
 package template
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -102,6 +103,27 @@ func ReadAgentsMD(t *Template) (string, error) {
 		return "", fmt.Errorf("reading AGENTS.md: %w", err)
 	}
 	return string(data), nil
+}
+
+// RenderFileToString renders a single template file with the given vars and returns the result
+// as a string. Returns an empty string (no error) if the file does not exist in the template.
+func RenderFileToString(t *Template, fileName string, vars Vars) (string, error) {
+	src, err := fs.ReadFile(t.FS, fileName)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("reading %s: %w", fileName, err)
+	}
+	tmpl, err := template.New(fileName).Parse(string(src))
+	if err != nil {
+		return "", fmt.Errorf("parsing %s: %w", fileName, err)
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, vars); err != nil {
+		return "", fmt.Errorf("rendering %s: %w", fileName, err)
+	}
+	return buf.String(), nil
 }
 
 // Render applies the template to destDir using the provided vars.

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/bdunn313/repolab/internal/config"
+	igit "github.com/bdunn313/repolab/internal/git"
 	ilab "github.com/bdunn313/repolab/internal/lab"
 	itemplate "github.com/bdunn313/repolab/internal/template"
 	"github.com/charmbracelet/huh"
@@ -109,6 +110,52 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		if t.Meta.Name == selectedTplName {
 			selectedTpl = t
 			break
+		}
+	}
+
+	// Build preview vars from the selected repos (no worktrees yet — preview only)
+	previewRepos := make([]itemplate.RepoVar, 0, len(selectedRepoPaths))
+	for _, repoPath := range selectedRepoPaths {
+		name := igit.RepoName(repoPath)
+		worktreeRelPath := filepath.Join(selectedTpl.Meta.WorktreeDir, name)
+		branch := igit.BranchName(labName, name)
+		previewRepos = append(previewRepos, itemplate.RepoVar{
+			Name:         name,
+			Path:         repoPath,
+			WorktreePath: worktreeRelPath,
+			Branch:       branch,
+		})
+	}
+	previewVars := itemplate.NewVars(labName, previewRepos)
+
+	agentsMD, err := itemplate.RenderFileToString(selectedTpl, "AGENTS.md", previewVars)
+	if err != nil {
+		return fmt.Errorf("rendering AGENTS.md preview: %w", err)
+	}
+
+	if agentsMD != "" {
+		headerStyle := lipgloss.NewStyle().Bold(true).Underline(true)
+		borderStyle := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("8")).
+			Padding(0, 1)
+		fmt.Println()
+		fmt.Println(headerStyle.Render("AGENTS.md preview"))
+		fmt.Println(borderStyle.Render(agentsMD))
+
+		var confirmed bool
+		if err := huh.NewForm(
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title("Create lab with this configuration?").
+					Value(&confirmed),
+			),
+		).Run(); err != nil {
+			return err
+		}
+		if !confirmed {
+			fmt.Println("Aborted.")
+			return nil
 		}
 	}
 
