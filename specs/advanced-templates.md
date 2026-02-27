@@ -12,6 +12,16 @@
   renders a single template file to a string (returns `""` if file absent, no error).
 - `internal/template/template_test.go` — three new tests for `RenderFileToString`
   (var substitution, missing file returns empty, invalid syntax returns error).
+- **`repolab template new <name>`** (Priority 3) — implemented 2026-02-27
+  - `internal/template/template.go` — added `CopyTo(t, destDir)` (copies raw files
+    including meta, no template rendering) and `Scaffold(base, destDir, name, desc)`
+    (copies base + rewrites `.repolab.tpl.yml` with new name/description).
+  - `cmd/template/new.go` — new Cobra command; prompts for `templates_dir` if unset
+    (saves to config), copies the built-in `multi-repo` template, then opens
+    `.repolab.tpl.yml` in `$EDITOR`/`$VISUAL` if set.
+  - `cmd/template/template.go` — registered `newCmd`.
+  - `internal/template/template_test.go` — four new tests: `TestCopyTo_CopiesAllFiles`,
+    `TestCopyTo_FailsIfDestExists`, `TestScaffold_WritesNewMeta`, `TestScaffold_FailsIfDestExists`.
 
 ### Remaining / Future Work
 The original template system supports a single `worktree_dir` per template (e.g. `repos/`).

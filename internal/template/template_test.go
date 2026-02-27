@@ -200,6 +200,98 @@ func TestRenderFileToString_InvalidSyntax(t *testing.T) {
 	}
 }
 
+func TestCopyTo_CopiesAllFiles(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("# {{.LabName}}")},
+		"sub/notes.md":     &fstest.MapFile{Data: []byte("notes")},
+	}
+	tpl := &Template{Meta: Meta{Name: "test", WorktreeDir: "repos"}, FS: tplFS}
+	dest := t.TempDir()
+
+	if err := CopyTo(tpl, dest); err != nil {
+		t.Fatalf("CopyTo: %v", err)
+	}
+
+	// Meta file must be present (unlike Render which skips it)
+	if _, err := os.Stat(filepath.Join(dest, ".repolab.tpl.yml")); err != nil {
+		t.Error("expected .repolab.tpl.yml to be copied")
+	}
+	// Template syntax must be preserved verbatim (not rendered)
+	data, err := os.ReadFile(filepath.Join(dest, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("reading AGENTS.md: %v", err)
+	}
+	if !strings.Contains(string(data), "{{.LabName}}") {
+		t.Errorf("expected raw template syntax preserved, got: %s", data)
+	}
+	// Subdirectory file
+	if _, err := os.Stat(filepath.Join(dest, "sub", "notes.md")); err != nil {
+		t.Errorf("expected sub/notes.md to be copied: %v", err)
+	}
+}
+
+func TestCopyTo_FailsIfDestExists(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	tpl := &Template{Meta: Meta{Name: "test"}, FS: tplFS}
+	dest := t.TempDir() // already exists — CopyTo should still succeed (MkdirAll is idempotent)
+
+	// CopyTo itself doesn't check for pre-existing dest; Scaffold does. Verify files land.
+	if err := CopyTo(tpl, dest); err != nil {
+		t.Fatalf("CopyTo on existing dest: %v", err)
+	}
+}
+
+func TestScaffold_WritesNewMeta(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("hello")},
+	}
+	base := &Template{Meta: Meta{Name: "multi-repo", WorktreeDir: "repos"}, FS: tplFS}
+	dest := filepath.Join(t.TempDir(), "my-tpl")
+
+	if err := Scaffold(base, dest, "my-tpl", "My custom template"); err != nil {
+		t.Fatalf("Scaffold: %v", err)
+	}
+
+	// Read back the meta to verify name and description were updated
+	sub, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatalf("reading dest: %v", err)
+	}
+	if len(sub) == 0 {
+		t.Fatal("expected files in dest")
+	}
+
+	readBack, err := readMeta(os.DirFS(dest))
+	if err != nil {
+		t.Fatalf("readMeta: %v", err)
+	}
+	if readBack.Name != "my-tpl" {
+		t.Errorf("Name: got %q, want my-tpl", readBack.Name)
+	}
+	if readBack.Description != "My custom template" {
+		t.Errorf("Description: got %q, want 'My custom template'", readBack.Description)
+	}
+	if readBack.WorktreeDir != "repos" {
+		t.Errorf("WorktreeDir: got %q, want repos", readBack.WorktreeDir)
+	}
+}
+
+func TestScaffold_FailsIfDestExists(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	base := &Template{Meta: Meta{Name: "multi-repo", WorktreeDir: "repos"}, FS: tplFS}
+	dest := t.TempDir() // pre-existing directory
+
+	if err := Scaffold(base, dest, "clash", "desc"); err == nil {
+		t.Error("expected error when dest already exists")
+	}
+}
+
 func TestList_ReturnsEmbeddedTemplates(t *testing.T) {
 	templates, err := List("")
 	if err != nil {

@@ -126,6 +126,59 @@ func RenderFileToString(t *Template, fileName string, vars Vars) (string, error)
 	return buf.String(), nil
 }
 
+// CopyTo copies all template files (including the meta file) to destDir without
+// rendering through text/template. Used for scaffolding new user templates.
+func CopyTo(t *Template, destDir string) error {
+	return fs.WalkDir(t.FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		destPath := filepath.Join(destDir, path)
+		if d.IsDir() {
+			return os.MkdirAll(destPath, 0o755)
+		}
+		src, err := fs.ReadFile(t.FS, path)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", path, err)
+		}
+		return os.WriteFile(destPath, src, 0o644)
+	})
+}
+
+// Scaffold creates a new user template directory at destDir by copying base and
+// rewriting the meta file with name and description. It returns an error if
+// destDir already exists.
+func Scaffold(base *Template, destDir, name, description string) error {
+	if _, err := os.Stat(destDir); err == nil {
+		return fmt.Errorf("destination already exists: %s", destDir)
+	}
+	if err := CopyTo(base, destDir); err != nil {
+		_ = os.RemoveAll(destDir)
+		return fmt.Errorf("copying base template: %w", err)
+	}
+	meta := Meta{
+		Name:        name,
+		Description: description,
+		WorktreeDir: base.Meta.WorktreeDir,
+	}
+	data, err := marshalMeta(meta)
+	if err != nil {
+		_ = os.RemoveAll(destDir)
+		return fmt.Errorf("marshaling meta: %w", err)
+	}
+	metaPath := filepath.Join(destDir, metaFileName)
+	if err := os.WriteFile(metaPath, data, 0o644); err != nil {
+		_ = os.RemoveAll(destDir)
+		return fmt.Errorf("writing meta: %w", err)
+	}
+	return nil
+}
+
+// marshalMeta serialises a Meta value to YAML bytes.
+func marshalMeta(m Meta) ([]byte, error) {
+	return yaml.Marshal(m)
+}
+
 // Render applies the template to destDir using the provided vars.
 // It copies all files from the template (excluding the meta file),
 // rendering each file's content through text/template.
