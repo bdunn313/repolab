@@ -131,10 +131,37 @@ func List(labsDir string) ([]ListEntry, error) {
 	return labs, nil
 }
 
+// ErrUnsafeWorktrees is returned when safety checks find potential data loss.
+// The Statuses field contains per-repo details.
+type ErrUnsafeWorktrees struct {
+	Statuses []igit.WorktreeStatus
+}
+
+func (e *ErrUnsafeWorktrees) Error() string {
+	return "one or more worktrees have uncommitted or unmerged work"
+}
+
+// CheckTeardownSafety inspects each repo's worktree for uncommitted work,
+// unpublished branches, unmerged commits, and out-of-date state.
+// It returns one WorktreeStatus per repo; callers can test IsClean() on each.
+func CheckTeardownSafety(labDir string, repos []RepoState) ([]igit.WorktreeStatus, error) {
+	var statuses []igit.WorktreeStatus
+	for _, repo := range repos {
+		worktreeAbsPath := filepath.Join(labDir, repo.WorktreePath)
+		s, err := igit.CheckWorktree(repo.Path, worktreeAbsPath, repo.Branch)
+		if err != nil {
+			return nil, fmt.Errorf("checking %s: %w", repo.Name, err)
+		}
+		statuses = append(statuses, s)
+	}
+	return statuses, nil
+}
+
 // TeardownOptions holds parameters for tearing down a lab.
 type TeardownOptions struct {
 	Name    string
 	LabsDir string
+	Force   bool
 }
 
 // Teardown removes a lab's worktrees, branches, and directory.
@@ -146,6 +173,22 @@ func Teardown(opts TeardownOptions) error {
 	}
 
 	_ = hooks.Run(hooks.EventPreTeardown, labDir)
+
+	if !opts.Force {
+		statuses, err := CheckTeardownSafety(labDir, state.Repos)
+		if err != nil {
+			return fmt.Errorf("safety check failed: %w", err)
+		}
+		var dirty []igit.WorktreeStatus
+		for _, s := range statuses {
+			if !s.IsClean() {
+				dirty = append(dirty, s)
+			}
+		}
+		if len(dirty) > 0 {
+			return &ErrUnsafeWorktrees{Statuses: dirty}
+		}
+	}
 
 	var errs []error
 	for _, repo := range state.Repos {
@@ -230,6 +273,7 @@ func AddRepo(opts AddRepoOptions) error {
 type RemoveRepoOptions struct {
 	LabDir    string
 	RepoNames []string
+	Force     bool
 }
 
 // RemoveRepo removes the named repos from a lab: tears down their worktrees and branches,
@@ -243,6 +287,28 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 	removing := make(map[string]bool, len(opts.RepoNames))
 	for _, n := range opts.RepoNames {
 		removing[n] = true
+	}
+
+	if !opts.Force {
+		var targetRepos []RepoState
+		for _, repo := range state.Repos {
+			if removing[repo.Name] {
+				targetRepos = append(targetRepos, repo)
+			}
+		}
+		statuses, err := CheckTeardownSafety(opts.LabDir, targetRepos)
+		if err != nil {
+			return fmt.Errorf("safety check failed: %w", err)
+		}
+		var dirty []igit.WorktreeStatus
+		for _, s := range statuses {
+			if !s.IsClean() {
+				dirty = append(dirty, s)
+			}
+		}
+		if len(dirty) > 0 {
+			return &ErrUnsafeWorktrees{Statuses: dirty}
+		}
 	}
 
 	var remaining []RepoState

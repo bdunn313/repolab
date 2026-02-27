@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -11,11 +12,18 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var removeRepoForce bool
+
 var removeRepoCmd = &cobra.Command{
 	Use:   "remove-repo <lab-name>",
 	Short: "Remove repos from an existing lab",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runRemoveRepo,
+}
+
+func init() {
+	removeRepoCmd.Flags().BoolVarP(&removeRepoForce, "force", "f", false,
+		"Skip safety checks and remove worktrees even if work may be lost")
 }
 
 func runRemoveRepo(cmd *cobra.Command, args []string) error {
@@ -80,11 +88,45 @@ func runRemoveRepo(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("Removing %d repo(s) from lab %q...\n", len(selectedRepoNames), labName)
-	if err := ilab.RemoveRepo(ilab.RemoveRepoOptions{
+	err = ilab.RemoveRepo(ilab.RemoveRepoOptions{
 		LabDir:    labDir,
 		RepoNames: selectedRepoNames,
-	}); err != nil {
-		return err
+		Force:     removeRepoForce,
+	})
+
+	if err != nil {
+		var unsafe *ilab.ErrUnsafeWorktrees
+		if errors.As(err, &unsafe) {
+			renderWorktreeWarnings(unsafe.Statuses)
+
+			var forceConfirmed bool
+			formErr := huh.NewForm(
+				huh.NewGroup(
+					huh.NewConfirm().
+						Title("Proceed anyway and discard unmerged work?").
+						Value(&forceConfirmed),
+				),
+			).Run()
+			if formErr != nil {
+				return formErr
+			}
+			if !forceConfirmed {
+				fmt.Println("Aborted.")
+				return nil
+			}
+
+			// Re-run with Force: true
+			err = ilab.RemoveRepo(ilab.RemoveRepoOptions{
+				LabDir:    labDir,
+				RepoNames: selectedRepoNames,
+				Force:     true,
+			})
+			if err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
 	}
 
 	style := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
