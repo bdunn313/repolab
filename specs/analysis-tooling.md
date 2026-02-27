@@ -1,5 +1,22 @@
 # Analysis Tooling & Mise Integration
 
+## Status
+**IMPLEMENTED** — 2026-02-27
+
+### Completed
+- `internal/template/templates/multi-repo/mise.toml` — new file added to embedded template with:
+  - `[env]` section exposing `LAB_NAME` via `{{.LabName}}` template variable
+  - Per-repo tasks (`git-log`, `complexity`, `maat-revisions`) using `$REPO` env var pattern
+  - Cross-repo tasks (`all-git-logs`, `all-complexity`); `all-git-logs` uses `{{range .Repos}}` Go template to generate a command per repo
+- `internal/template/templates/multi-repo/AGENTS.md` — added "Running analysis" section with usage examples for all tasks and prerequisite notes
+- Builds cleanly; all `./internal/...` tests pass
+
+### Remaining / Future Work
+- A dedicated `analysis` template (Option B from spec) — lower priority; `multi-repo` coverage is sufficient
+- `mise task repolab:setup` for automated prerequisite installation via `brew` — optional quality-of-life
+
+---
+
 ## Background
 From the SPEC: *"Providing some sensible tools out of the box for cross-repository analysis of code
 would be worthwhile... The `code-maat` project and `Your code as a Crime Scene` book have some

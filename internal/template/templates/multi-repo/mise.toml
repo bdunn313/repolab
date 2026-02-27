@@ -1,0 +1,34 @@
+[env]
+LAB_NAME = "{{.LabName}}"
+
+# ---------------------------------------------------------------------------
+# Per-repo tasks — pass REPO=<name> when running:
+#   mise run git-log REPO=repo-a
+#   mise run complexity REPO=repo-a
+# ---------------------------------------------------------------------------
+
+[tasks.git-log]
+description = "Export git log in code-maat format for a single repo (set REPO=<name>)"
+run = "git -C repos/$REPO log --all --numstat --date=short --format='---%n%ad,%an,%H' --no-renames -- . > analysis/$REPO-git.log"
+
+[tasks.maat-revisions]
+description = "Run code-maat revision analysis for a single repo (set REPO=<name>, requires lein + code-maat)"
+run = "lein run -m code-maat.app -l analysis/$REPO-git.log -c git2 -a revisions > analysis/$REPO-revisions.csv"
+
+[tasks.complexity]
+description = "Run cloc line/complexity count for a single repo (set REPO=<name>, requires cloc)"
+run = "cloc --by-file repos/$REPO --csv > analysis/$REPO-complexity.csv"
+
+# ---------------------------------------------------------------------------
+# Cross-repo tasks — run across all repos in this lab
+# ---------------------------------------------------------------------------
+
+[tasks.all-git-logs]
+description = "Export git logs for all repos"
+run = """
+{{- range .Repos}}git -C {{.WorktreePath}} log --all --numstat --date=short --format='---%n%ad,%an,%H' --no-renames -- . > analysis/{{.Name}}-git.log
+{{end -}}"""
+
+[tasks.all-complexity]
+description = "Print line counts across all repos (requires cloc)"
+run = "cloc repos/ --by-file --csv | tee analysis/all-complexity.csv"

@@ -34,3 +34,26 @@ without polluting the main branches.
 - Keep generated artifacts in `analysis/`
 - Each repo worktree is on its own branch (`{{range .Repos}}{{.Branch}}{{end}}`) — feel free to commit there
 - Do not modify files outside this lab directory unless explicitly asked
+
+## Running analysis
+
+This lab includes a `mise.toml` with pre-configured analysis tasks. Run `mise tasks` to see
+all available tasks.
+
+**Cross-repo tasks** (run against all repos at once):
+
+```bash
+mise run all-git-logs     # export git logs for every repo → analysis/<name>-git.log
+mise run all-complexity   # cloc across all repos → analysis/all-complexity.csv
+```
+
+**Per-repo tasks** (pass `REPO=<name>` to scope to one repo):
+
+```bash
+mise run git-log REPO=repo-a          # git log → analysis/repo-a-git.log
+mise run complexity REPO=repo-a       # cloc → analysis/repo-a-complexity.csv
+mise run maat-revisions REPO=repo-a   # code-maat hotspots → analysis/repo-a-revisions.csv
+```
+
+**Prerequisites:** `cloc` (`brew install cloc`), `leiningen` (`brew install leiningen`) for
+code-maat tasks. See [Your Code as a Crime Scene](https://pragprog.com/titles/atcrime2/your-code-as-a-crime-scene-second-edition/) for analysis techniques.
