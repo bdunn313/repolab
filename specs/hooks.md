@@ -12,9 +12,15 @@
 - Builds cleanly; all `./internal/...` tests pass
 
 ### Remaining / Future Work
-- `post-add-repo` and `post-remove-repo` events (pending `specs/lab-repo-management.md`)
 - `--no-hooks` flag on commands for debugging (optional quality-of-life)
-- Unit tests for hooks (require a real executable on disk; integration-level)
+
+### Also Completed (2026-02-27)
+- `internal/hooks/hooks_test.go` — 11 unit tests covering:
+  - `isExecutable`: missing file, non-executable file, executable file, directory
+  - `hookPaths`: lab-local path is first, global fallback path present
+  - `Run`: no hook found returns nil, lab-local hook is executed, env vars
+    (`REPOLAB_LAB_NAME`, `REPOLAB_LAB_DIR`, `REPOLAB_EVENT`) are passed, non-zero
+    exit returns nil (warning only), non-executable hook is silently skipped
 
 ---
 
