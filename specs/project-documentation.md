@@ -1,7 +1,22 @@
 # Project Documentation
 
 ## Status
-No user-facing documentation exists. This is a CLI tool with no README, no CLAUDE.md,
+**IMPLEMENTED** — 2026-02-27
+
+### Completed
+- `README.md` — full user-facing documentation with installation, quick start, commands table
+  (updated to include config management, lab repo management, and teardown safety commands),
+  templates section, configuration reference, and teardown safety section
+- `CLAUDE.md` — architecture guide for AI assistants (already existed)
+- Package-level doc comments in all `internal/` packages — config, git, lab, template, hooks
+
+### Remaining / Future Work
+- README may want a `## Hooks` section once hooks are used in practice
+
+---
+
+## Background
+No user-facing documentation existed. This is a CLI tool with no README, no CLAUDE.md,
 and no package-level doc comments. All three have different audiences and different value.
 
 ---
