@@ -28,6 +28,9 @@ type Meta struct {
 	// runs once in the lab directory immediately after the lab is created. The script
 	// is copied verbatim (not rendered through text/template) with executable permissions.
 	PostInit string `yaml:"post_init,omitempty"`
+	// Extends is the name of a template to inherit from. Files from the base template
+	// are rendered first; files in this template overlay (overwrite) the base files.
+	Extends string `yaml:"extends,omitempty"`
 }
 
 // Template represents a discovered lab template.
@@ -37,6 +40,9 @@ type Template struct {
 	FS fs.FS
 	// Dir is the absolute path for user-defined templates (empty for embedded).
 	Dir string
+	// Base is the resolved base template when Meta.Extends is set.
+	// It is populated by FindByName; templates returned by List do not have it set.
+	Base *Template
 }
 
 // Vars are the template variables available in all template files.
@@ -86,18 +92,47 @@ func List(userTemplatesDir string) ([]*Template, error) {
 	return result, nil
 }
 
-// FindByName returns the template with the given name.
+// FindByName returns the template with the given name, with inheritance resolved.
+// If the template declares Extends, the base template is looked up and attached as Base.
+// Chained inheritance (base also extending another template) is not supported.
 func FindByName(name, userTemplatesDir string) (*Template, error) {
 	templates, err := List(userTemplatesDir)
 	if err != nil {
 		return nil, err
 	}
+	t, err := findInList(name, templates)
+	if err != nil {
+		return nil, err
+	}
+	if t.Meta.Extends != "" {
+		base, err := findBase(t.Meta.Extends, templates)
+		if err != nil {
+			return nil, fmt.Errorf("resolving base template for %q: %w", name, err)
+		}
+		t.Base = base
+	}
+	return t, nil
+}
+
+func findInList(name string, templates []*Template) (*Template, error) {
 	for _, t := range templates {
 		if t.Meta.Name == name {
 			return t, nil
 		}
 	}
 	return nil, fmt.Errorf("template %q not found", name)
+}
+
+func findBase(name string, templates []*Template) (*Template, error) {
+	for _, t := range templates {
+		if t.Meta.Name == name {
+			if t.Meta.Extends != "" {
+				return nil, fmt.Errorf("chained inheritance is not supported: base template %q also extends %q", name, t.Meta.Extends)
+			}
+			return t, nil
+		}
+	}
+	return nil, fmt.Errorf("base template %q not found", name)
 }
 
 // ReadAgentsMD returns the rendered AGENTS.md content (as raw bytes, no template rendering).
@@ -186,13 +221,24 @@ func marshalMeta(m Meta) ([]byte, error) {
 // Render applies the template to destDir using the provided vars.
 // It copies all files from the template (excluding the meta file),
 // rendering each file's content through text/template.
+// If t.Base is set, base files are rendered first and child files overlay them.
 func Render(t *Template, destDir string, vars Vars) error {
+	if t.Base != nil {
+		if err := renderFiles(t.Base, destDir, vars); err != nil {
+			return err
+		}
+	}
+	return renderFiles(t, destDir, vars)
+}
+
+// renderFiles renders a single template's files into destDir without following inheritance.
+func renderFiles(t *Template, destDir string, vars Vars) error {
 	return fs.WalkDir(t.FS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
-		// Skip the meta file and .gitkeep placeholders
+		// Skip the meta file
 		if d.Name() == metaFileName {
 			return nil
 		}

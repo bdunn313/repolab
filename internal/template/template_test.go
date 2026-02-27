@@ -377,6 +377,166 @@ func TestRender_PostInitFileNotRenderedAsTemplate(t *testing.T) {
 	}
 }
 
+func TestReadMeta_Extends(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: child\ndescription: a child\nworktree_dir: repos\nextends: multi-repo\n"),
+		},
+	}
+	meta, err := readMeta(tplFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Extends != "multi-repo" {
+		t.Errorf("Extends: got %q, want multi-repo", meta.Extends)
+	}
+}
+
+func TestReadMeta_Extends_OmittedWhenEmpty(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	meta, err := readMeta(tplFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Extends != "" {
+		t.Errorf("Extends: got %q, want empty string", meta.Extends)
+	}
+}
+
+func TestRender_InheritanceRendersBaseFiles(t *testing.T) {
+	// Base template has AGENTS.md and an extra base-only.md.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("base agents\n")},
+		"base-only.md":     &fstest.MapFile{Data: []byte("only in base\n")},
+	}
+	base := &Template{Meta: Meta{Name: "multi-repo", WorktreeDir: "repos"}, FS: baseFS}
+
+	// Child template overrides AGENTS.md but does NOT include base-only.md.
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: child\ndescription: c\nworktree_dir: repos\nextends: multi-repo\n"),
+		},
+		"AGENTS.md": &fstest.MapFile{Data: []byte("child agents\n")},
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "multi-repo"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	dest := t.TempDir()
+	if err := Render(child, dest, Vars{}); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	// base-only.md must be present (came from base)
+	if _, err := os.Stat(filepath.Join(dest, "base-only.md")); err != nil {
+		t.Errorf("expected base-only.md from base template: %v", err)
+	}
+}
+
+func TestRender_InheritanceChildOverridesBase(t *testing.T) {
+	// Base has AGENTS.md with "base content".
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("base content\n")},
+	}
+	base := &Template{Meta: Meta{Name: "multi-repo", WorktreeDir: "repos"}, FS: baseFS}
+
+	// Child overrides AGENTS.md with "child content".
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: child\ndescription: c\nworktree_dir: repos\nextends: multi-repo\n"),
+		},
+		"AGENTS.md": &fstest.MapFile{Data: []byte("child content\n")},
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "multi-repo"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	dest := t.TempDir()
+	if err := Render(child, dest, Vars{}); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("reading AGENTS.md: %v", err)
+	}
+	if strings.Contains(string(data), "base content") {
+		t.Errorf("expected child to override base AGENTS.md, but got base content: %s", data)
+	}
+	if !strings.Contains(string(data), "child content") {
+		t.Errorf("expected child content in AGENTS.md, got: %s", data)
+	}
+}
+
+func TestFindByName_ResolvesInheritance(t *testing.T) {
+	// Write a child template that extends "multi-repo" into a temp user templates dir.
+	userDir := t.TempDir()
+	childDir := filepath.Join(userDir, "my-child")
+	if err := os.MkdirAll(childDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	childMeta := "name: my-child\ndescription: inherits multi-repo\nworktree_dir: repos\nextends: multi-repo\n"
+	if err := os.WriteFile(filepath.Join(childDir, ".repolab.tpl.yml"), []byte(childMeta), 0o644); err != nil {
+		t.Fatalf("writing meta: %v", err)
+	}
+
+	tpl, err := FindByName("my-child", userDir)
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	if tpl.Base == nil {
+		t.Fatal("expected Base to be set for a template that extends another")
+	}
+	if tpl.Base.Meta.Name != "multi-repo" {
+		t.Errorf("Base.Name: got %q, want multi-repo", tpl.Base.Meta.Name)
+	}
+}
+
+func TestFindByName_RejectsChainedInheritance(t *testing.T) {
+	// Two user templates: grandchild extends child, child extends multi-repo.
+	// Chained inheritance (grandchild -> child -> multi-repo) must be rejected.
+	userDir := t.TempDir()
+
+	// Write "child" that extends multi-repo
+	childDir := filepath.Join(userDir, "child-tpl")
+	if err := os.MkdirAll(childDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(
+		filepath.Join(childDir, ".repolab.tpl.yml"),
+		[]byte("name: child-tpl\ndescription: child\nworktree_dir: repos\nextends: multi-repo\n"),
+		0o644,
+	); err != nil {
+		t.Fatalf("writing child meta: %v", err)
+	}
+
+	// Write "grandchild" that tries to extend "child-tpl"
+	grandchildDir := filepath.Join(userDir, "grandchild-tpl")
+	if err := os.MkdirAll(grandchildDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(
+		filepath.Join(grandchildDir, ".repolab.tpl.yml"),
+		[]byte("name: grandchild-tpl\ndescription: grandchild\nworktree_dir: repos\nextends: child-tpl\n"),
+		0o644,
+	); err != nil {
+		t.Fatalf("writing grandchild meta: %v", err)
+	}
+
+	_, err := FindByName("grandchild-tpl", userDir)
+	if err == nil {
+		t.Error("expected error for chained inheritance, got nil")
+	}
+}
+
 func TestList_ReturnsEmbeddedTemplates(t *testing.T) {
 	templates, err := List("")
 	if err != nil {

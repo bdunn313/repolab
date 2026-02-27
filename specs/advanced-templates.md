@@ -37,6 +37,20 @@
     `TestRunPostInit_RunsScript`, `TestRunPostInit_ReceivesEnvVars`,
     `TestRunPostInit_NonZeroExitReturnsError`.
 
+- **Template Inheritance / Base Templates** — implemented 2026-02-27
+  - `internal/template/template.go` — added `Extends string` field (yaml: `extends,omitempty`)
+    to `Meta`; added `Base *Template` field to `Template` struct; extracted `renderFiles()`
+    helper; `Render()` now renders the base template first (if `t.Base != nil`) then renders
+    the child template on top, so child files overwrite base files.
+  - `FindByName()` refactored: extracted `findInList()` helper; added `findBase()` which
+    looks up the named base template and rejects chained inheritance (base that also extends).
+    After finding a template, `FindByName()` resolves the `Extends` field and attaches the
+    base as `t.Base`.
+  - `internal/template/template_test.go` — six new tests: `TestReadMeta_Extends`,
+    `TestReadMeta_Extends_OmittedWhenEmpty`, `TestRender_InheritanceRendersBaseFiles`,
+    `TestRender_InheritanceChildOverridesBase`, `TestFindByName_ResolvesInheritance`,
+    `TestFindByName_RejectsChainedInheritance`.
+
 ### Remaining / Future Work
 The original template system supports a single `worktree_dir` per template (e.g. `repos/`).
 All repos are placed flat inside that directory. Templates are fully embedded and rendered
@@ -77,21 +91,11 @@ This would create, for each selected repo:
 
 ---
 
-### 2. Template Inheritance / Base Templates
+### 2. Template Inheritance / Base Templates ✓ DONE
 
-Allow user templates to reference a built-in template as a base and only override specific files.
-
-```yaml
-# user ~/.config/repolab/templates/my-template/.repolab.tpl.yml
-name: my-template
-description: "My custom template"
-extends: multi-repo   # inherit all files from multi-repo, then overlay
-```
-
-**What needs to change:**
-- `internal/template/template.go` `Render()` — apply base template first, then overlay user files
-- `Meta` struct — add `Extends string`
-- `FindByName()` — resolve the base template before rendering
+Implemented 2026-02-27. User templates can declare `extends: <base-name>` in their
+`.repolab.tpl.yml`. `FindByName()` resolves the base and `Render()` applies it first,
+letting child files overwrite. Chained inheritance is rejected with an error.
 
 ---
 
