@@ -9,7 +9,7 @@
 - `internal/git/worktree_test.go` — BranchName and RepoName table-driven tests
 
 ### Remaining / Future Work
-- Optional config testability refactor (`loadFrom(cfgDir string)`) — useful if config-management spec is implemented
+- ~~Optional config testability refactor (`loadFrom(cfgDir string)`)~~ — **DONE** 2026-02-27: extracted `loadFrom(cfgDir)` and `saveToDir(cfg, cfgDir)` in `internal/config/config.go`; added `internal/config/config_test.go` with six tests covering defaults, round-trip, file creation, tilde expansion, invalid TOML, and empty repos.
 
 ---
 

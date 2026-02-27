@@ -42,7 +42,11 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	return loadFrom(cfgDir)
+}
 
+// loadFrom is the testable core of Load, accepting an explicit config directory.
+func loadFrom(cfgDir string) (*Config, error) {
 	v := viper.New()
 	v.SetConfigName(configFileName)
 	v.SetConfigType(configFileType)
@@ -76,6 +80,11 @@ func Save(cfg *Config) error {
 	if err != nil {
 		return err
 	}
+	return saveToDir(cfg, cfgDir)
+}
+
+// saveToDir is the testable core of Save, accepting an explicit config directory.
+func saveToDir(cfg *Config, cfgDir string) error {
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		return err
 	}
