@@ -77,19 +77,12 @@ repos:
 
 **Do not** add tests for `cmd/` packages — `huh` TUI interaction is not easily unit-testable.
 
-## Specs for planned work
-
-Each file in `specs/` describes a focused implementation session:
+## Specs
 
 | File | Topic |
 |---|---|
-| `specs/testing-unit.md` | Unit tests for state, template, git functions |
-| `specs/project-documentation.md` | README, CLAUDE.md, package doc comments |
-| `specs/hooks.md` | Lifecycle hook implementation |
-| `specs/lab-repo-management.md` | add-repo / remove-repo commands |
-| `specs/config-management.md` | Config editing commands |
-| `specs/advanced-templates.md` | Custom template authoring features |
-| `specs/analysis-tooling.md` | Analysis and reporting tooling |
+| `specs/completed.md` | Summaries of all completed implementation sessions |
+| `specs/advanced-templates.md` | Custom template authoring features (partially implemented — A/B environments and template inheritance remaining) |
 
 ## Build & run
 
