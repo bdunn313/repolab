@@ -92,6 +92,32 @@ func Save(cfg *Config) error {
 	return v.WriteConfigAs(cfgPath)
 }
 
+// AddRepo appends a repo path to the registered repos list and saves the config.
+func AddRepo(path string) error {
+	cfg, err := Load()
+	if err != nil {
+		return err
+	}
+	cfg.Repos = append(cfg.Repos, RepoEntry{Path: path})
+	return Save(cfg)
+}
+
+// RemoveRepo removes a repo by path from the registered repos list and saves the config.
+func RemoveRepo(path string) error {
+	cfg, err := Load()
+	if err != nil {
+		return err
+	}
+	filtered := []RepoEntry{}
+	for _, r := range cfg.Repos {
+		if r.Path != path {
+			filtered = append(filtered, r)
+		}
+	}
+	cfg.Repos = filtered
+	return Save(cfg)
+}
+
 func expandHome(path string) string {
 	if path == "" {
 		return path

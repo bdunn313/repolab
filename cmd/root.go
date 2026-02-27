@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 
+	cmdconfig "github.com/bdunn313/repolab/cmd/config"
 	"github.com/bdunn313/repolab/cmd/lab"
 	"github.com/bdunn313/repolab/cmd/template"
 	"github.com/spf13/cobra"
@@ -25,4 +26,5 @@ func init() {
 	rootCmd.AddCommand(initCmd)
 	rootCmd.AddCommand(lab.Cmd)
 	rootCmd.AddCommand(template.Cmd)
+	rootCmd.AddCommand(cmdconfig.Cmd)
 }

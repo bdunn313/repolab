@@ -1,8 +1,26 @@
 # Config Management Commands
 
 ## Status
-Config is read/written by `internal/config/config.go` and initially set via `repolab init`.
-There are no commands for modifying the config after the initial setup without re-running `init`.
+**IMPLEMENTED** — 2026-02-27
+
+### Completed
+- `internal/config/config.go` — added `AddRepo(path string) error` and `RemoveRepo(path string) error` helpers (load + mutate + save)
+- `cmd/config/config.go` — parent `config` subcommand; registers `show`, `set`, and `repo` subcommands
+- `cmd/config/show.go` — `repolab config show`: prints labs_dir, templates_dir, and numbered repo list
+- `cmd/config/set.go` — `repolab config set <key> <value>`: supports `labs_dir` and `templates_dir` keys with `~` expansion
+- `cmd/config/repo/repo.go` — parent `config repo` subcommand; registers `add`, `list`, `remove`
+- `cmd/config/repo/add.go` — `repolab config repo add <path>`: validates path exists, warns if not a git repo, checks for duplicates, calls `config.AddRepo`
+- `cmd/config/repo/list.go` — `repolab config repo list`: prints numbered list of registered repo paths
+- `cmd/config/repo/remove.go` — `repolab config repo remove`: interactive `huh.Select` picker; warns if repo is used in active labs before removing
+- `cmd/root.go` — registers `cmdconfig.Cmd`
+- Builds cleanly; all `./internal/...` tests pass
+
+### Remaining / Future Work
+- `repolab config set` could validate that path values exist on disk before saving (non-blocking)
+- `repolab config repo remove` could support removing multiple repos in one invocation (MultiSelect)
+- `repolab init` could be updated to call `config.AddRepo` / `config.RemoveRepo` internally for consistency
+
+---
 
 ## Goal
 Give users convenient CLI commands to manage their registered repos and settings
