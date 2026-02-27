@@ -13,4 +13,6 @@ func init() {
 	Cmd.AddCommand(createCmd)
 	Cmd.AddCommand(listCmd)
 	Cmd.AddCommand(teardownCmd)
+	Cmd.AddCommand(addRepoCmd)
+	Cmd.AddCommand(removeRepoCmd)
 }

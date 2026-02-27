@@ -14,9 +14,11 @@ import (
 
 // Event names for lab lifecycle hooks.
 const (
-	EventPostCreate   = "post-create"
-	EventPreTeardown  = "pre-teardown"
-	EventPostTeardown = "post-teardown"
+	EventPostCreate    = "post-create"
+	EventPreTeardown   = "pre-teardown"
+	EventPostTeardown  = "post-teardown"
+	EventPostAddRepo   = "post-add-repo"
+	EventPostRemoveRepo = "post-remove-repo"
 )
 
 // Run executes the hook for the given event in the context of labPath.

@@ -1,0 +1,93 @@
+package lab
+
+import (
+	"fmt"
+	"path/filepath"
+
+	"github.com/bdunn313/repolab/internal/config"
+	ilab "github.com/bdunn313/repolab/internal/lab"
+	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/spf13/cobra"
+)
+
+var removeRepoCmd = &cobra.Command{
+	Use:   "remove-repo <lab-name>",
+	Short: "Remove repos from an existing lab",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runRemoveRepo,
+}
+
+func runRemoveRepo(cmd *cobra.Command, args []string) error {
+	labName := args[0]
+
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	labDir := filepath.Join(cfg.LabsDir, labName)
+	state, err := ilab.ReadState(labDir)
+	if err != nil {
+		return fmt.Errorf("lab %q not found: %w", labName, err)
+	}
+
+	if len(state.Repos) == 0 {
+		fmt.Println("No repos in this lab.")
+		return nil
+	}
+
+	repoOptions := make([]huh.Option[string], 0, len(state.Repos))
+	for _, r := range state.Repos {
+		repoOptions = append(repoOptions, huh.NewOption(
+			fmt.Sprintf("%-30s %s", r.Name, r.Path),
+			r.Name,
+		))
+	}
+
+	var selectedRepoNames []string
+	err = huh.NewForm(
+		huh.NewGroup(
+			huh.NewMultiSelect[string]().
+				Title("Select repos to remove").
+				Description("Selected repos will have their worktrees and branches deleted.").
+				Options(repoOptions...).
+				Value(&selectedRepoNames),
+		),
+	).Run()
+	if err != nil {
+		return err
+	}
+	if len(selectedRepoNames) == 0 {
+		return fmt.Errorf("no repos selected")
+	}
+
+	var confirmed bool
+	err = huh.NewForm(
+		huh.NewGroup(
+			huh.NewConfirm().
+				Title(fmt.Sprintf("Remove %d repo(s) from %q?", len(selectedRepoNames), labName)).
+				Description("This will delete worktrees and branches. This cannot be undone.").
+				Value(&confirmed),
+		),
+	).Run()
+	if err != nil {
+		return err
+	}
+	if !confirmed {
+		fmt.Println("Cancelled.")
+		return nil
+	}
+
+	fmt.Printf("Removing %d repo(s) from lab %q...\n", len(selectedRepoNames), labName)
+	if err := ilab.RemoveRepo(ilab.RemoveRepoOptions{
+		LabDir:    labDir,
+		RepoNames: selectedRepoNames,
+	}); err != nil {
+		return err
+	}
+
+	style := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
+	fmt.Println(style.Render("\nRepos removed successfully!"))
+	return nil
+}

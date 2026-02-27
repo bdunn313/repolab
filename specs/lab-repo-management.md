@@ -1,8 +1,19 @@
 # Lab Repo Management Commands
 
 ## Status
-Not yet implemented. Lab creation supports picking repos upfront, but there's no
-way to add or remove repos from an existing lab after creation.
+**IMPLEMENTED** — 2026-02-27
+
+### Completed
+- `internal/hooks/hooks.go` — added `EventPostAddRepo` and `EventPostRemoveRepo` constants
+- `internal/lab/state.go` — added `WorktreeDir` field (`yaml:"worktree_dir,omitempty"`) to `State` struct
+- `internal/lab/lab.go` — `Create` now persists `WorktreeDir` from the template; added `AddRepo(AddRepoOptions)` and `RemoveRepo(RemoveRepoOptions)` with worktree creation/deletion, state updates, and hook calls
+- `cmd/lab/add_repo.go` — `repolab lab add-repo <lab-name>`: loads state, filters already-included repos, presents huh multi-select of available registered repos, runs AddRepo
+- `cmd/lab/remove_repo.go` — `repolab lab remove-repo <lab-name>`: loads state, presents huh multi-select of current repos with destructive-action confirmation, runs RemoveRepo
+- `cmd/lab/lab.go` — registers `addRepoCmd` and `removeRepoCmd`
+- Builds cleanly; all `./internal/...` tests pass
+
+### Remaining / Future Work
+- None — spec is fully implemented
 
 ## Goal
 Allow users to evolve a lab's repo set without tearing it down and recreating it.

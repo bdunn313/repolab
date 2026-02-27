@@ -75,10 +75,11 @@ func Create(opts CreateOptions) (string, error) {
 
 	// Write state file
 	state := &State{
-		Name:      opts.Name,
-		CreatedAt: time.Now(),
-		Template:  opts.Template.Meta.Name,
-		Repos:     repoStates,
+		Name:        opts.Name,
+		CreatedAt:   time.Now(),
+		Template:    opts.Template.Meta.Name,
+		WorktreeDir: opts.Template.Meta.WorktreeDir,
+		Repos:       repoStates,
 	}
 	if err := WriteState(labDir, state); err != nil {
 		return "", fmt.Errorf("writing lab state: %w", err)
@@ -172,4 +173,103 @@ func Teardown(opts TeardownOptions) error {
 // LabsDir returns the resolved labs directory from config.
 func LabsDir(cfg *config.Config) string {
 	return cfg.LabsDir
+}
+
+// AddRepoOptions holds parameters for adding a repo to an existing lab.
+type AddRepoOptions struct {
+	LabDir   string
+	RepoPath string
+}
+
+// AddRepo creates a new worktree for repoPath inside an existing lab and updates state.
+func AddRepo(opts AddRepoOptions) error {
+	state, err := ReadState(opts.LabDir)
+	if err != nil {
+		return fmt.Errorf("reading lab state: %w", err)
+	}
+
+	// Derive worktree dir: prefer persisted value, then infer from existing repos.
+	worktreeDir := state.WorktreeDir
+	if worktreeDir == "" && len(state.Repos) > 0 {
+		worktreeDir = filepath.Dir(state.Repos[0].WorktreePath)
+	}
+	if worktreeDir == "" {
+		worktreeDir = "repos"
+	}
+
+	name := igit.RepoName(opts.RepoPath)
+	worktreeRelPath := filepath.Join(worktreeDir, name)
+	worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
+	branch := igit.BranchName(state.Name, name)
+
+	// Ensure parent directory exists.
+	if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
+		return fmt.Errorf("creating worktree parent dir: %w", err)
+	}
+
+	if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
+		return fmt.Errorf("creating worktree for %s: %w", name, err)
+	}
+
+	state.Repos = append(state.Repos, RepoState{
+		Name:         name,
+		Path:         opts.RepoPath,
+		WorktreePath: worktreeRelPath,
+		Branch:       branch,
+	})
+
+	if err := WriteState(opts.LabDir, state); err != nil {
+		return fmt.Errorf("writing lab state: %w", err)
+	}
+
+	_ = hooks.Run(hooks.EventPostAddRepo, opts.LabDir)
+	return nil
+}
+
+// RemoveRepoOptions holds parameters for removing repos from an existing lab.
+type RemoveRepoOptions struct {
+	LabDir    string
+	RepoNames []string
+}
+
+// RemoveRepo removes the named repos from a lab: tears down their worktrees and branches,
+// then updates the state file.
+func RemoveRepo(opts RemoveRepoOptions) error {
+	state, err := ReadState(opts.LabDir)
+	if err != nil {
+		return fmt.Errorf("reading lab state: %w", err)
+	}
+
+	removing := make(map[string]bool, len(opts.RepoNames))
+	for _, n := range opts.RepoNames {
+		removing[n] = true
+	}
+
+	var remaining []RepoState
+	var errs []error
+	for _, repo := range state.Repos {
+		if !removing[repo.Name] {
+			remaining = append(remaining, repo)
+			continue
+		}
+		worktreeAbsPath := filepath.Join(opts.LabDir, repo.WorktreePath)
+		if err := igit.RemoveWorktree(repo.Path, worktreeAbsPath); err != nil {
+			errs = append(errs, fmt.Errorf("removing worktree %s: %w", repo.Name, err))
+		}
+		if err := igit.DeleteBranch(repo.Path, repo.Branch); err != nil {
+			errs = append(errs, fmt.Errorf("deleting branch %s: %w", repo.Branch, err))
+		}
+	}
+
+	if len(errs) > 0 {
+		return fmt.Errorf("remove repo encountered errors: %v", errs)
+	}
+
+	state.Repos = remaining
+	if err := WriteState(opts.LabDir, state); err != nil {
+		return fmt.Errorf("writing lab state: %w", err)
+	}
+
+	_ = hooks.Run(hooks.EventPostRemoveRepo, opts.LabDir)
+	return nil
 }
