@@ -24,6 +24,10 @@ type Meta struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	WorktreeDir string `yaml:"worktree_dir"`
+	// PostInit is an optional path (relative to the template dir) to a script that
+	// runs once in the lab directory immediately after the lab is created. The script
+	// is copied verbatim (not rendered through text/template) with executable permissions.
+	PostInit string `yaml:"post_init,omitempty"`
 }
 
 // Template represents a discovered lab template.
@@ -208,6 +212,12 @@ func Render(t *Template, destDir string, vars Vars) error {
 		// If .gitkeep, just create an empty file (don't render template syntax)
 		if d.Name() == ".gitkeep" {
 			return os.WriteFile(destPath, []byte{}, 0o644)
+		}
+
+		// If this is the post_init script, copy it verbatim with executable permissions
+		// so that shell syntax is not misinterpreted by text/template.
+		if t.Meta.PostInit != "" && path == t.Meta.PostInit {
+			return os.WriteFile(destPath, src, 0o755)
 		}
 
 		// Render through text/template

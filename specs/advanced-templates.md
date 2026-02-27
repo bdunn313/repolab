@@ -1,7 +1,7 @@
 # Advanced Template Features
 
 ## Status
-**PARTIALLY IMPLEMENTED** — 2026-02-27
+**PARTIALLY IMPLEMENTED** — 2026-02-27 (updated 2026-02-27)
 
 ### Completed
 - **AGENTS.md preview during `lab create`** (Priority 1) — after template and repo selection,
@@ -22,6 +22,20 @@
   - `cmd/template/template.go` — registered `newCmd`.
   - `internal/template/template_test.go` — four new tests: `TestCopyTo_CopiesAllFiles`,
     `TestCopyTo_FailsIfDestExists`, `TestScaffold_WritesNewMeta`, `TestScaffold_FailsIfDestExists`.
+- **Post-template init script** (Priority 2) — implemented 2026-02-27
+  - `internal/template/template.go` — added `PostInit string` field (yaml: `post_init,omitempty`)
+    to `Meta`; `Render()` writes the post_init file verbatim (not through text/template) with
+    0o755 permissions so shell syntax is preserved and the file is immediately executable.
+  - `internal/lab/lab.go` — `Create()` calls `runPostInit()` after template rendering and
+    state write; non-zero exit prints a warning to stderr but does not fail lab creation;
+    script receives `REPOLAB_LAB_NAME` and `REPOLAB_LAB_DIR` environment variables and
+    runs with `labDir` as its working directory.
+  - `internal/template/template_test.go` — four new tests: `TestReadMeta_PostInit`,
+    `TestReadMeta_PostInit_OmittedWhenEmpty`, `TestRender_PostInitFileIsExecutable`,
+    `TestRender_PostInitFileNotRenderedAsTemplate`.
+  - `internal/lab/postinit_test.go` — four new tests: `TestRunPostInit_NoScript`,
+    `TestRunPostInit_RunsScript`, `TestRunPostInit_ReceivesEnvVars`,
+    `TestRunPostInit_NonZeroExitReturnsError`.
 
 ### Remaining / Future Work
 The original template system supports a single `worktree_dir` per template (e.g. `repos/`).

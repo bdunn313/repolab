@@ -6,6 +6,7 @@ package lab
 import (
 	"fmt"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"time"
 
@@ -85,9 +86,32 @@ func Create(opts CreateOptions) (string, error) {
 		return "", fmt.Errorf("writing lab state: %w", err)
 	}
 
+	if opts.Template.Meta.PostInit != "" {
+		if err := runPostInit(opts.Template.Meta.PostInit, labDir, opts.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: post_init script %q failed: %v\n", opts.Template.Meta.PostInit, err)
+		}
+	}
+
 	_ = hooks.Run(hooks.EventPostCreate, labDir)
 
 	return labDir, nil
+}
+
+// runPostInit executes the post_init script that was copied into the lab directory
+// during template rendering. The script runs with labDir as its working directory
+// and receives REPOLAB_LAB_NAME and REPOLAB_LAB_DIR as environment variables.
+// A non-zero exit is surfaced as an error but does not abort lab creation.
+func runPostInit(scriptRelPath, labDir, labName string) error {
+	scriptPath := filepath.Join(labDir, scriptRelPath)
+	cmd := osexec.Command(scriptPath)
+	cmd.Dir = labDir
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(),
+		"REPOLAB_LAB_NAME="+labName,
+		"REPOLAB_LAB_DIR="+labDir,
+	)
+	return cmd.Run()
 }
 
 // ListEntry is a summary of a discovered lab.
