@@ -89,5 +89,7 @@ func runRemoveRepo(cmd *cobra.Command, args []string) error {
 
 	style := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
 	fmt.Println(style.Render("\nRepos removed successfully!"))
+	fmt.Printf("\nNote: AGENTS.md reflects the repo set at lab creation time and was not updated.\n")
+	fmt.Printf("Run 'repolab lab repos %s' to see the current live state.\n", labName)
 	return nil
 }

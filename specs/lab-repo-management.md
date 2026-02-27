@@ -7,13 +7,21 @@
 - `internal/hooks/hooks.go` — added `EventPostAddRepo` and `EventPostRemoveRepo` constants
 - `internal/lab/state.go` — added `WorktreeDir` field (`yaml:"worktree_dir,omitempty"`) to `State` struct
 - `internal/lab/lab.go` — `Create` now persists `WorktreeDir` from the template; added `AddRepo(AddRepoOptions)` and `RemoveRepo(RemoveRepoOptions)` with worktree creation/deletion, state updates, and hook calls
-- `cmd/lab/add_repo.go` — `repolab lab add-repo <lab-name>`: loads state, filters already-included repos, presents huh multi-select of available registered repos, runs AddRepo
-- `cmd/lab/remove_repo.go` — `repolab lab remove-repo <lab-name>`: loads state, presents huh multi-select of current repos with destructive-action confirmation, runs RemoveRepo
-- `cmd/lab/lab.go` — registers `addRepoCmd` and `removeRepoCmd`
+- `cmd/lab/add_repo.go` — `repolab lab add-repo <lab-name>`: loads state, filters already-included repos, presents huh multi-select of available registered repos, runs AddRepo; prints staleness warning after success
+- `cmd/lab/remove_repo.go` — `repolab lab remove-repo <lab-name>`: loads state, presents huh multi-select of current repos with destructive-action confirmation, runs RemoveRepo; prints staleness warning after success
+- `cmd/lab/repos.go` — `repolab lab repos <lab-name>`: reads `.repolab.yml` and prints repo state as a lipgloss table (name, worktree path, branch)
+- `cmd/lab/lab.go` — registers `addRepoCmd`, `removeRepoCmd`, and `reposCmd`
+- `internal/template/templates/multi-repo/AGENTS.md` — added note under `## Repos` that the list reflects creation time and `repolab lab repos` is authoritative
 - Builds cleanly; all `./internal/...` tests pass
 
 ### Remaining / Future Work
-- None — spec is fully implemented
+
+#### Possible future: sentinel-managed sections
+
+Option 3 from the original analysis (wrapping repo-list blocks in comment markers and
+a `repolab lab sync-artifacts` command) remains viable if the staleness note proves
+insufficient for users. The `repolab lab repos` command (option 4, now implemented)
+composes well with this — both can coexist.
 
 ## Goal
 Allow users to evolve a lab's repo set without tearing it down and recreating it.

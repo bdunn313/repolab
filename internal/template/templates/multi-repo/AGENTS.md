@@ -9,6 +9,8 @@ Each repo below is checked out as a git worktree so you can work across them
 without polluting the main branches.
 
 ## Repos
+
+> **Note**: This list reflects the repos at lab creation time. Run `repolab lab repos {{.LabName}}` for the authoritative current state.
 {{range .Repos}}
 - **{{.Name}}**: `./{{.WorktreePath}}`
 {{- end}}
