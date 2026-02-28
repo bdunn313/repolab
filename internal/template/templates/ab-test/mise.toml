@@ -1,0 +1,18 @@
+[env]
+LAB_NAME = "{{.LabName}}"
+
+# ---------------------------------------------------------------------------
+# Agent harness tasks — run an AI agent in both A/B environments simultaneously
+# ---------------------------------------------------------------------------
+
+[tasks.run-claude]
+description = "Run Claude Code in both A/B environments (headless). Set PROMPT=<prompt>"
+run = "scripts/run-agents.sh --agent claude -- $PROMPT"
+
+[tasks.run-gemini]
+description = "Run Gemini CLI in both A/B environments (headless). Set PROMPT=<prompt>"
+run = "scripts/run-agents.sh --agent gemini -- $PROMPT"
+
+[tasks.run-tmux]
+description = "Open both A/B environments in a tmux session. Set AGENT=<agent> PROMPT=<prompt>"
+run = "scripts/run-agents.sh --agent ${AGENT:-claude} --tmux -- $PROMPT"

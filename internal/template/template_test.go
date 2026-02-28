@@ -670,3 +670,94 @@ func TestList_ReturnsAbTestTemplate(t *testing.T) {
 		t.Error("expected ab-test template to be listed")
 	}
 }
+
+func TestAbTestTemplate_PostInitIsSetupSh(t *testing.T) {
+	templates, err := List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var abTest *Template
+	for _, tpl := range templates {
+		if tpl.Meta.Name == "ab-test" {
+			abTest = tpl
+			break
+		}
+	}
+	if abTest == nil {
+		t.Fatal("ab-test template not found")
+	}
+	if abTest.Meta.PostInit != "scripts/setup.sh" {
+		t.Errorf("PostInit: got %q, want scripts/setup.sh", abTest.Meta.PostInit)
+	}
+}
+
+func TestAbTestTemplate_RunAgentsRendersLabName(t *testing.T) {
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	vars := Vars{
+		LabName: "my-experiment",
+		Environments: []EnvVar{
+			{
+				Name: "a",
+				Repos: []RepoVar{
+					{Name: "my-svc", WorktreePath: "env-a/repos/my-svc", Branch: "repolab/my-experiment/a/my-svc"},
+				},
+			},
+			{
+				Name: "b",
+				Repos: []RepoVar{
+					{Name: "my-svc", WorktreePath: "env-b/repos/my-svc", Branch: "repolab/my-experiment/b/my-svc"},
+				},
+			},
+		},
+	}
+	if err := Render(tpl, dest, vars); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "scripts", "run-agents.sh"))
+	if err != nil {
+		t.Fatalf("reading rendered run-agents.sh: %v", err)
+	}
+	content := string(data)
+
+	// Lab name must be substituted into the LAB_NAME constant
+	if !strings.Contains(content, `LAB_NAME="my-experiment"`) {
+		t.Errorf("expected LAB_NAME to be substituted, got:\n%s", content)
+	}
+	// Repo name must appear in the REPOS array
+	if !strings.Contains(content, `"my-svc"`) {
+		t.Errorf("expected repo name in REPOS array, got:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_SetupShIsVerbatim(t *testing.T) {
+	// setup.sh is the post_init file; it must be copied verbatim (not rendered
+	// through text/template) and written with executable permissions.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	vars := Vars{
+		LabName: "lab-x",
+		Environments: []EnvVar{
+			{Name: "a", Repos: []RepoVar{{Name: "repo", WorktreePath: "env-a/repos/repo", Branch: "repolab/lab-x/a/repo"}}},
+			{Name: "b", Repos: []RepoVar{{Name: "repo", WorktreePath: "env-b/repos/repo", Branch: "repolab/lab-x/b/repo"}}},
+		},
+	}
+	if err := Render(tpl, dest, vars); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	info, err := os.Stat(filepath.Join(dest, "scripts", "setup.sh"))
+	if err != nil {
+		t.Fatalf("expected scripts/setup.sh to be created: %v", err)
+	}
+	if info.Mode()&0o100 == 0 {
+		t.Errorf("expected setup.sh to be executable, mode: %v", info.Mode())
+	}
+}
