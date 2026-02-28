@@ -761,3 +761,108 @@ func TestAbTestTemplate_SetupShIsVerbatim(t *testing.T) {
 		t.Errorf("expected setup.sh to be executable, mode: %v", info.Mode())
 	}
 }
+
+// abTestVars returns a Vars suitable for rendering the ab-test template in tests.
+func abTestVars(labName, repo string) Vars {
+	return Vars{
+		LabName: labName,
+		Environments: []EnvVar{
+			{Name: "a", Repos: []RepoVar{{Name: repo, WorktreePath: "env-a/repos/" + repo, Branch: "repolab/" + labName + "/a/" + repo}}},
+			{Name: "b", Repos: []RepoVar{{Name: repo, WorktreePath: "env-b/repos/" + repo, Branch: "repolab/" + labName + "/b/" + repo}}},
+		},
+	}
+}
+
+func TestAbTestTemplate_ComparisonScriptsExist(t *testing.T) {
+	// All three comparison scripts must be rendered into scripts/.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("compare-lab", "my-svc")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	for _, script := range []string{"diff-envs.sh", "compare-logs.sh", "compare-tests.sh"} {
+		path := filepath.Join(dest, "scripts", script)
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected scripts/%s to be created: %v", script, err)
+		}
+	}
+}
+
+func TestAbTestTemplate_DiffEnvsRendersLabName(t *testing.T) {
+	// diff-envs.sh is a rendered template file; LAB_NAME and REPOS must be substituted.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("diff-lab", "api")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "scripts", "diff-envs.sh"))
+	if err != nil {
+		t.Fatalf("reading diff-envs.sh: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, `LAB_NAME="diff-lab"`) {
+		t.Errorf("expected LAB_NAME substituted, got:\n%s", content)
+	}
+	if !strings.Contains(content, `"api"`) {
+		t.Errorf("expected repo name in REPOS array, got:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_MiseTomlHasComparisonTasks(t *testing.T) {
+	// The rendered mise.toml must contain all four comparison task definitions.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("task-lab", "svc")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "mise.toml"))
+	if err != nil {
+		t.Fatalf("reading mise.toml: %v", err)
+	}
+	content := string(data)
+
+	for _, task := range []string{"diff-envs", "compare-logs", "compare-tests", "compare-all"} {
+		if !strings.Contains(content, "[tasks."+task+"]") {
+			t.Errorf("expected [tasks.%s] in mise.toml, not found", task)
+		}
+	}
+}
+
+func TestAbTestTemplate_CompareAllRendersRepos(t *testing.T) {
+	// The compare-all task uses {{range}} to embed repo names at creation time.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("all-lab", "backend")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "mise.toml"))
+	if err != nil {
+		t.Fatalf("reading mise.toml: %v", err)
+	}
+	content := string(data)
+
+	// The compare-all run block must contain the rendered repo name, not template syntax.
+	if !strings.Contains(content, "--repo backend") {
+		t.Errorf("expected repo name rendered in compare-all task, got:\n%s", content)
+	}
+	if strings.Contains(content, "{{range") {
+		t.Errorf("expected template syntax to be rendered, but found raw {{range}} in:\n%s", content)
+	}
+}

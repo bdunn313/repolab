@@ -1,7 +1,17 @@
 # A/B Test — Environment Comparison Tools
 
 ## Status
-**NOT STARTED**
+**DONE** — 2026-02-28
+
+## Summary
+
+Implemented as a pure template addition — no Go codebase changes needed.
+
+- `internal/template/templates/ab-test/scripts/diff-envs.sh` — generates a three-section unified diff (env-a changes, env-b changes, env-a vs env-b) relative to the merge-base; supports `--repo` and `--output` flags; writes to `scratch/diff-<ts>-<repo>.diff`
+- `internal/template/templates/ab-test/scripts/compare-logs.sh` — outputs a side-by-side commit log for both environments since the merge-base; supports `--repo` and `--count` flags; writes to `scratch/logs-<ts>-<repo>.txt`
+- `internal/template/templates/ab-test/scripts/compare-tests.sh` — runs an arbitrary test command in both env-a and env-b in parallel, captures output, diffs results; supports `--repo` flag; writes to `scratch/tests-<ts>-<repo>-{a,b}.txt` and `scratch/tests-<ts>-<repo>.diff`
+- `internal/template/templates/ab-test/mise.toml` — added four tasks: `diff-envs`, `compare-logs`, `compare-tests`, and `compare-all`; the `compare-all` task uses `{{range}}` to embed all repo names at lab creation time (no runtime YAML parsing)
+- `internal/template/template_test.go` — four new tests: `TestAbTestTemplate_ComparisonScriptsExist` (all three scripts rendered), `TestAbTestTemplate_DiffEnvsRendersLabName` (LAB_NAME and repo name substituted), `TestAbTestTemplate_MiseTomlHasComparisonTasks` (all four tasks present), `TestAbTestTemplate_CompareAllRendersRepos` ({{range}} rendered, no raw template syntax in output)
 
 ## Overview
 
