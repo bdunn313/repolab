@@ -19,6 +19,14 @@ import (
 const metaFileName = ".repolab.tpl.yml"
 const embeddedRoot = "templates"
 
+// EnvSpec describes one environment in a multi-environment (A/B) template.
+// When a template declares Environments, a worktree is created for each repo
+// in each environment, placed under that environment's WorktreeDir.
+type EnvSpec struct {
+	Name        string `yaml:"name"`
+	WorktreeDir string `yaml:"worktree_dir"`
+}
+
 // Meta holds a template's metadata from .repolab.tpl.yml.
 type Meta struct {
 	Name        string `yaml:"name"`
@@ -31,6 +39,9 @@ type Meta struct {
 	// Extends is the name of a template to inherit from. Files from the base template
 	// are rendered first; files in this template overlay (overwrite) the base files.
 	Extends string `yaml:"extends,omitempty"`
+	// Environments defines multiple isolated environments (e.g. A/B testing).
+	// When set, WorktreeDir is ignored; each environment's WorktreeDir is used instead.
+	Environments []EnvSpec `yaml:"environments,omitempty"`
 }
 
 // Template represents a discovered lab template.
@@ -49,7 +60,12 @@ type Template struct {
 type Vars struct {
 	LabName string
 	Date    string
-	Repos   []RepoVar
+	// Repos contains per-repo info in single-environment mode.
+	// In multi-environment (A/B) mode this is nil; use Environments instead.
+	Repos []RepoVar
+	// Environments is populated when the template declares multiple environments.
+	// Each entry contains the environment name and its per-repo worktree info.
+	Environments []EnvVar
 }
 
 // RepoVar is the per-repo info available in templates.
@@ -58,6 +74,12 @@ type RepoVar struct {
 	Path         string
 	WorktreePath string
 	Branch       string
+}
+
+// EnvVar is the per-environment info available in multi-environment templates.
+type EnvVar struct {
+	Name  string
+	Repos []RepoVar
 }
 
 // NewVars builds template variables for a lab.

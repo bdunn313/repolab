@@ -556,3 +556,117 @@ func TestList_ReturnsEmbeddedTemplates(t *testing.T) {
 		t.Error("expected multi-repo template to be present")
 	}
 }
+
+func TestReadMeta_Environments(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: ab-test\ndescription: A/B\nenvironments:\n  - name: a\n    worktree_dir: env-a/repos\n  - name: b\n    worktree_dir: env-b/repos\n"),
+		},
+	}
+	meta, err := readMeta(tplFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.Environments) != 2 {
+		t.Fatalf("Environments: got %d, want 2", len(meta.Environments))
+	}
+	if meta.Environments[0].Name != "a" || meta.Environments[0].WorktreeDir != "env-a/repos" {
+		t.Errorf("Environments[0]: got %+v", meta.Environments[0])
+	}
+	if meta.Environments[1].Name != "b" || meta.Environments[1].WorktreeDir != "env-b/repos" {
+		t.Errorf("Environments[1]: got %+v", meta.Environments[1])
+	}
+}
+
+func TestReadMeta_Environments_OmittedWhenEmpty(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	meta, err := readMeta(tplFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.Environments) != 0 {
+		t.Errorf("Environments: got %v, want empty", meta.Environments)
+	}
+}
+
+func TestRender_EnvironmentVarsRendered(t *testing.T) {
+	// Template that iterates over Environments to produce per-env repo listings.
+	tplContent := "{{range .Environments}}env:{{.Name}}{{range .Repos}} repo:{{.Name}} branch:{{.Branch}}{{end}}\n{{end}}"
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: ab-test\ndescription: A/B\nenvironments:\n  - name: a\n    worktree_dir: env-a/repos\n  - name: b\n    worktree_dir: env-b/repos\n"),
+		},
+		"AGENTS.md": &fstest.MapFile{Data: []byte(tplContent)},
+	}
+	tpl := &Template{
+		Meta: Meta{
+			Name: "ab-test",
+			Environments: []EnvSpec{
+				{Name: "a", WorktreeDir: "env-a/repos"},
+				{Name: "b", WorktreeDir: "env-b/repos"},
+			},
+		},
+		FS: tplFS,
+	}
+	dest := t.TempDir()
+	vars := Vars{
+		LabName: "my-lab",
+		Environments: []EnvVar{
+			{
+				Name: "a",
+				Repos: []RepoVar{
+					{Name: "svc", WorktreePath: "env-a/repos/svc", Branch: "repolab/my-lab/a/svc"},
+				},
+			},
+			{
+				Name: "b",
+				Repos: []RepoVar{
+					{Name: "svc", WorktreePath: "env-b/repos/svc", Branch: "repolab/my-lab/b/svc"},
+				},
+			},
+		},
+	}
+
+	if err := Render(tpl, dest, vars); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("reading AGENTS.md: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "env:a") {
+		t.Errorf("expected env:a in output, got:\n%s", content)
+	}
+	if !strings.Contains(content, "env:b") {
+		t.Errorf("expected env:b in output, got:\n%s", content)
+	}
+	if !strings.Contains(content, "branch:repolab/my-lab/a/svc") {
+		t.Errorf("expected env-a branch in output, got:\n%s", content)
+	}
+	if !strings.Contains(content, "branch:repolab/my-lab/b/svc") {
+		t.Errorf("expected env-b branch in output, got:\n%s", content)
+	}
+}
+
+func TestList_ReturnsAbTestTemplate(t *testing.T) {
+	templates, err := List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tpl := range templates {
+		if tpl.Meta.Name == "ab-test" {
+			found = true
+			if len(tpl.Meta.Environments) != 2 {
+				t.Errorf("ab-test: expected 2 environments, got %d", len(tpl.Meta.Environments))
+			}
+		}
+	}
+	if !found {
+		t.Error("expected ab-test template to be listed")
+	}
+}

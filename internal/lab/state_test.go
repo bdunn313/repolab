@@ -68,6 +68,71 @@ func TestReadState_MissingFile(t *testing.T) {
 	}
 }
 
+func TestWriteReadState_WithEnvironment(t *testing.T) {
+	// Verify that RepoState.Environment round-trips correctly (A/B labs).
+	dir := t.TempDir()
+	want := &State{
+		Name:      "ab-lab",
+		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		Template:  "ab-test",
+		Repos: []RepoState{
+			{
+				Name:         "repo-a",
+				Path:         "/code/repo-a",
+				WorktreePath: "env-a/repos/repo-a",
+				Branch:       "repolab/ab-lab/a/repo-a",
+				Environment:  "a",
+			},
+			{
+				Name:         "repo-a",
+				Path:         "/code/repo-a",
+				WorktreePath: "env-b/repos/repo-a",
+				Branch:       "repolab/ab-lab/b/repo-a",
+				Environment:  "b",
+			},
+		},
+	}
+
+	if err := WriteState(dir, want); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(got.Repos) != 2 {
+		t.Fatalf("Repos len: got %d, want 2", len(got.Repos))
+	}
+	if got.Repos[0].Environment != "a" {
+		t.Errorf("Repos[0].Environment: got %q, want \"a\"", got.Repos[0].Environment)
+	}
+	if got.Repos[1].Environment != "b" {
+		t.Errorf("Repos[1].Environment: got %q, want \"b\"", got.Repos[1].Environment)
+	}
+}
+
+func TestWriteReadState_SingleEnvHasNoEnvironmentField(t *testing.T) {
+	// Single-env labs must not write an environment field (zero value omitempty).
+	dir := t.TempDir()
+	state := &State{
+		Name:     "simple-lab",
+		Template: "multi-repo",
+		Repos: []RepoState{
+			{Name: "r", Path: "/r", WorktreePath: "repos/r", Branch: "repolab/simple-lab/r"},
+		},
+	}
+	if err := WriteState(dir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if got.Repos[0].Environment != "" {
+		t.Errorf("expected empty Environment for single-env lab, got %q", got.Repos[0].Environment)
+	}
+}
+
 func TestWriteReadState_EmptyRepos(t *testing.T) {
 	dir := t.TempDir()
 	want := &State{

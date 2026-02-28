@@ -17,6 +17,9 @@ type RepoState struct {
 	Path         string `yaml:"path"`
 	WorktreePath string `yaml:"worktree_path"` // relative to lab dir
 	Branch       string `yaml:"branch"`
+	// Environment is the name of the A/B environment this worktree belongs to.
+	// Empty for single-environment labs.
+	Environment string `yaml:"environment,omitempty"`
 }
 
 // State is the lab's persisted metadata file.

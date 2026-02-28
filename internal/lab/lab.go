@@ -36,39 +36,73 @@ func Create(opts CreateOptions) (string, error) {
 		return "", fmt.Errorf("creating lab directory: %w", err)
 	}
 
-	// Build repo vars and state
+	// Build repo vars and state — two modes: single-env (default) and multi-env (A/B).
 	var repoVars []itemplate.RepoVar
 	var repoStates []RepoState
+	var envVars []itemplate.EnvVar
 
-	for _, repoPath := range opts.RepoPaths {
-		name := igit.RepoName(repoPath)
-		worktreeRelPath := filepath.Join(opts.Template.Meta.WorktreeDir, name)
-		worktreeAbsPath := filepath.Join(labDir, worktreeRelPath)
-		branch := igit.BranchName(opts.Name, name)
+	if len(opts.Template.Meta.Environments) > 0 {
+		// Multi-environment mode: create one worktree per repo per environment.
+		for _, env := range opts.Template.Meta.Environments {
+			var envRepoVars []itemplate.RepoVar
+			for _, repoPath := range opts.RepoPaths {
+				name := igit.RepoName(repoPath)
+				worktreeRelPath := filepath.Join(env.WorktreeDir, name)
+				worktreeAbsPath := filepath.Join(labDir, worktreeRelPath)
+				branch := igit.EnvBranchName(opts.Name, env.Name, name)
 
-		repoVars = append(repoVars, itemplate.RepoVar{
-			Name:         name,
-			Path:         repoPath,
-			WorktreePath: worktreeRelPath,
-			Branch:       branch,
-		})
-		repoStates = append(repoStates, RepoState{
-			Name:         name,
-			Path:         repoPath,
-			WorktreePath: worktreeRelPath,
-			Branch:       branch,
-		})
+				envRepoVars = append(envRepoVars, itemplate.RepoVar{
+					Name:         name,
+					Path:         repoPath,
+					WorktreePath: worktreeRelPath,
+					Branch:       branch,
+				})
+				repoStates = append(repoStates, RepoState{
+					Name:         name,
+					Path:         repoPath,
+					WorktreePath: worktreeRelPath,
+					Branch:       branch,
+					Environment:  env.Name,
+				})
 
-		// Create the worktree
-		if err := igit.AddWorktree(repoPath, worktreeAbsPath, branch); err != nil {
-			// Best-effort cleanup on failure
-			_ = os.RemoveAll(labDir)
-			return "", fmt.Errorf("creating worktree for %s: %w", name, err)
+				if err := igit.AddWorktree(repoPath, worktreeAbsPath, branch); err != nil {
+					_ = os.RemoveAll(labDir)
+					return "", fmt.Errorf("creating worktree for %s in env %s: %w", name, env.Name, err)
+				}
+			}
+			envVars = append(envVars, itemplate.EnvVar{Name: env.Name, Repos: envRepoVars})
+		}
+	} else {
+		// Single-environment mode: one worktree per repo under WorktreeDir.
+		for _, repoPath := range opts.RepoPaths {
+			name := igit.RepoName(repoPath)
+			worktreeRelPath := filepath.Join(opts.Template.Meta.WorktreeDir, name)
+			worktreeAbsPath := filepath.Join(labDir, worktreeRelPath)
+			branch := igit.BranchName(opts.Name, name)
+
+			repoVars = append(repoVars, itemplate.RepoVar{
+				Name:         name,
+				Path:         repoPath,
+				WorktreePath: worktreeRelPath,
+				Branch:       branch,
+			})
+			repoStates = append(repoStates, RepoState{
+				Name:         name,
+				Path:         repoPath,
+				WorktreePath: worktreeRelPath,
+				Branch:       branch,
+			})
+
+			if err := igit.AddWorktree(repoPath, worktreeAbsPath, branch); err != nil {
+				_ = os.RemoveAll(labDir)
+				return "", fmt.Errorf("creating worktree for %s: %w", name, err)
+			}
 		}
 	}
 
 	// Render template into lab dir
 	vars := itemplate.NewVars(opts.Name, repoVars)
+	vars.Environments = envVars
 	if err := itemplate.Render(opts.Template, labDir, vars); err != nil {
 		_ = os.RemoveAll(labDir)
 		return "", fmt.Errorf("rendering template: %w", err)

@@ -1,7 +1,7 @@
 # Advanced Template Features
 
 ## Status
-**PARTIALLY IMPLEMENTED** — 2026-02-27 (updated 2026-02-27)
+**FULLY IMPLEMENTED** — 2026-02-27 (updated 2026-02-28)
 
 ### Completed
 - **AGENTS.md preview during `lab create`** (Priority 1) — after template and repo selection,
@@ -51,47 +51,29 @@
     `TestRender_InheritanceChildOverridesBase`, `TestFindByName_ResolvesInheritance`,
     `TestFindByName_RejectsChainedInheritance`.
 
-### Remaining / Future Work
-The original template system supports a single `worktree_dir` per template (e.g. `repos/`).
-All repos are placed flat inside that directory. Templates are fully embedded and rendered
-via Go's `text/template`.
-
-## Potential Improvements
+### Completed (all items)
 
 ---
 
-### 1. A/B Environment Templates
+### 1. A/B Environment Templates ✓ DONE
 
-The SPEC mentions: *"more advanced use cases could be imagined like setting up A/B test
-environments by creating 2 worktrees for each repo."*
+Implemented 2026-02-28.
 
-**Template metadata extension** — add an `environments` list to `.repolab.tpl.yml`:
-
-```yaml
-name: ab-test
-description: "A/B comparison lab — two worktrees per repo on different branches"
-environments:
-  - name: a
-    worktree_dir: "env-a/repos"
-    branch_suffix: "env-a"
-  - name: b
-    worktree_dir: "env-b/repos"
-    branch_suffix: "env-b"
-```
-
-This would create, for each selected repo:
-- `env-a/repos/<repo>` on branch `repolab/<lab>/env-a/<repo>`
-- `env-b/repos/<repo>` on branch `repolab/<lab>/env-b/<repo>`
-
-**What needs to change:**
-- `Meta` struct in `internal/template/template.go` to support `Environments []EnvSpec`
-- `internal/lab/lab.go` `Create()` to iterate environments when present
-- New template vars: `{{.Environments}}` (slice), each with their own `Repos` list
-- Lab state file needs to track which worktree belongs to which environment
+**What was built:**
+- `EnvSpec` struct (`name`, `worktree_dir`) added to `internal/template/template.go`
+- `Environments []EnvSpec` field added to `Meta` (`yaml:"environments,omitempty"`)
+- `EnvVar` struct (`Name string`, `Repos []RepoVar`) added; `Vars.Environments []EnvVar` added
+- `internal/git/worktree.go` — added `EnvBranchName(labName, envName, repoName)` → `repolab/<lab>/<env>/<repo>`
+- `internal/lab/state.go` — added `Environment string` (`yaml:"environment,omitempty"`) to `RepoState`
+- `internal/lab/lab.go` `Create()` — branches on `len(opts.Template.Meta.Environments) > 0`:
+  - Multi-env: iterates environments, creates one worktree per repo per env in each `env.WorktreeDir`; builds `envVars`; sets `vars.Environments`; `RepoState.Environment` tracks which env each worktree belongs to
+  - Single-env: unchanged existing logic
+- New embedded template `internal/template/templates/ab-test/` with `environments:` in `.repolab.tpl.yml`, an `AGENTS.md` that uses `{{range .Environments}}`, and `scratch/`, `env-a/repos/`, `env-b/repos/` dirs (held by `.gitkeep`)
+- Tests: `TestEnvBranchName` (git), `TestReadMeta_Environments`, `TestReadMeta_Environments_OmittedWhenEmpty`, `TestRender_EnvironmentVarsRendered`, `TestList_ReturnsAbTestTemplate` (template), `TestWriteReadState_WithEnvironment`, `TestWriteReadState_SingleEnvHasNoEnvironmentField` (lab/state)
 
 ---
 
-### 2. Template Inheritance / Base Templates ✓ DONE
+### 2. Template Inheritance / Base Templates ✓ DONE (2026-02-27)
 
 Implemented 2026-02-27. User templates can declare `extends: <base-name>` in their
 `.repolab.tpl.yml`. `FindByName()` resolves the base and `Render()` applies it first,
@@ -145,12 +127,12 @@ This would:
 
 ---
 
-## Priority Order
-1. **AGENTS.md preview** during `lab create` — small, high UX value
-2. **Post-template init script** — enables complex template setup without baking logic into the CLI
-3. **`repolab template new`** — helps users get started with custom templates
-4. **A/B environments** — more complex, implement after core is stable
-5. **Template inheritance** — nice-to-have, avoid premature abstraction
+## Priority Order (all complete)
+1. ✅ **AGENTS.md preview** during `lab create`
+2. ✅ **Post-template init script**
+3. ✅ **`repolab template new`**
+4. ✅ **A/B environments**
+5. ✅ **Template inheritance**
 
 ## Key Files
 - `internal/template/template.go` — `Meta` struct, `Render()`, `FindByName()`

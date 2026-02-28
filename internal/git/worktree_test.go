@@ -15,6 +15,19 @@ func TestBranchName(t *testing.T) {
 	}
 }
 
+func TestEnvBranchName(t *testing.T) {
+	cases := []struct{ lab, env, repo, want string }{
+		{"my-lab", "a", "repo-x", "repolab/my-lab/a/repo-x"},
+		{"lab", "env-a", "svc", "repolab/lab/env-a/svc"},
+		{"x", "b", "y", "repolab/x/b/y"},
+	}
+	for _, tc := range cases {
+		if got := EnvBranchName(tc.lab, tc.env, tc.repo); got != tc.want {
+			t.Errorf("EnvBranchName(%q, %q, %q) = %q, want %q", tc.lab, tc.env, tc.repo, got, tc.want)
+		}
+	}
+}
+
 func TestRepoName(t *testing.T) {
 	cases := []struct{ path, want string }{
 		{"/Users/brad/Code/repo-a", "repo-a"},

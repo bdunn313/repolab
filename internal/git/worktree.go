@@ -55,3 +55,9 @@ func DeleteBranch(repoPath, branch string) error {
 func BranchName(labName, repoName string) string {
 	return fmt.Sprintf("repolab/%s/%s", labName, repoName)
 }
+
+// EnvBranchName returns the standardized branch name for a lab/environment/repo combination.
+// Used by multi-environment (A/B) templates where each environment gets its own branch.
+func EnvBranchName(labName, envName, repoName string) string {
+	return fmt.Sprintf("repolab/%s/%s/%s", labName, envName, repoName)
+}
