@@ -82,7 +82,7 @@ repos:
 | File | Topic |
 |---|---|
 | `specs/completed.md` | Summaries of all completed implementation sessions |
-| `specs/advanced-templates.md` | Custom template authoring features (partially implemented — A/B environments and template inheritance remaining) |
+| `specs/run-agents-multi-repo.md` | Fix `run-agents.sh` to iterate all repos when `--repo` not given |
 
 ## Build & run
 

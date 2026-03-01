@@ -90,3 +90,54 @@ Summaries of completed implementation sessions.
 - `internal/lab/lab.go` — `CheckTeardownSafety`, `ErrUnsafeWorktrees` sentinel error, `Force` field on `TeardownOptions` and `RemoveRepoOptions`, safety guards in `Teardown` and `RemoveRepo`
 - `cmd/lab/teardown.go` — `--force`/`-f` flag; catches `*ErrUnsafeWorktrees`, renders per-repo warnings via `renderWorktreeWarnings`, re-prompts before continuing
 - `cmd/lab/remove_repo.go` — same treatment; data-loss confirm replaces generic confirm when warnings exist
+
+---
+
+## Advanced Template Features (`advanced-templates.md`)
+
+**Ask:** Five enhancements to the template system: AGENTS.md preview during `lab create`, post-template init scripts, `repolab template new`, A/B environment templates, and template inheritance.
+
+**Done:**
+- **AGENTS.md preview** — `cmd/lab/create.go` renders AGENTS.md with real vars after repo selection, displays in a lipgloss border, prompts `huh.Confirm` before proceeding; `internal/template/template.go` added `RenderFileToString(t, fileName, vars)` helper; 3 tests
+- **Post-init script** — `Meta.PostInit` field (`post_init` in YAML); `Render()` writes it verbatim with 0o755; `internal/lab/lab.go` calls `runPostInit()` after state write with `REPOLAB_LAB_NAME`/`REPOLAB_LAB_DIR` env vars; non-zero exit warns but doesn't fail; 8 tests across template and lab packages
+- **`repolab template new <name>`** — `CopyTo` and `Scaffold` helpers in template.go; `cmd/template/new.go` prompts for `templates_dir` if unset, copies `multi-repo` as base, opens `$EDITOR`; 4 tests
+- **A/B environment templates** — `EnvSpec`/`EnvVar` structs; `Vars.Environments []EnvVar`; `EnvBranchName` in git package; `RepoState.Environment` field; `Create()` handles multi-env path; new embedded `ab-test` template; 7 tests across git, template, lab packages
+- **Template inheritance** — `Meta.Extends` and `Template.Base` fields; `findBase()` rejects chained inheritance; `Render()` applies base first then child on top; 6 tests
+
+---
+
+## A/B Test — Agent Harness (`ab-test-agent-harness.md`)
+
+**Ask:** Add `scripts/run-agents.sh` to the `ab-test` embedded template — a harness that runs the same prompt against env-a and env-b simultaneously in headless (background + log capture) or tmux (interactive windows) mode.
+
+**Done (pure template addition):**
+- `.repolab.tpl.yml` — added `post_init: scripts/setup.sh`
+- `scripts/setup.sh` — makes all `scripts/*.sh` executable at lab creation
+- `scripts/run-agents.sh` — flag parsing (`--agent`, `--repo`, `--tmux`, `--session`); validates agent on PATH; headless: parallel subshells → timestamped logs in `scratch/` + summary table; tmux: detached session with `env-a`/`env-b` windows, attaches or switches if already inside tmux; lab name and repo list embedded via `text/template` at creation time
+- `mise.toml` — `run-claude`, `run-gemini`, `run-tmux` tasks
+- 3 tests: `TestAbTestTemplate_PostInitIsSetupSh`, `TestAbTestTemplate_RunAgentsRendersLabName`, `TestAbTestTemplate_SetupShIsVerbatim`
+
+---
+
+## A/B Test — Comparison Tools (`ab-test-comparison-tools.md`)
+
+**Ask:** Add diff and log comparison scripts to the `ab-test` template so users can compare what each agent produced without manual `cd` and git commands.
+
+**Done (pure template addition):**
+- `scripts/diff-envs.sh` — three-section unified diff (env-a changes, env-b changes, env-a vs env-b) relative to merge-base; `--repo` and `--output` flags; writes to `scratch/diff-<ts>-<repo>.diff`
+- `scripts/compare-logs.sh` — side-by-side commit log since merge-base for both envs; `--repo` and `--count` flags; writes to `scratch/logs-<ts>-<repo>.txt`
+- `scripts/compare-tests.sh` — runs arbitrary test command in both envs in parallel, diffs output; `--repo` flag; writes `scratch/tests-<ts>-<repo>-{a,b}.txt` and `.diff`
+- `mise.toml` — `diff-envs`, `compare-logs`, `compare-tests`, `compare-all` tasks; `compare-all` uses `{{range}}` to embed all repo names at creation time
+- 7 tests covering script existence, LAB_NAME/REPOS substitution, task presence, multi-repo rendering, and absence of raw `{{` syntax
+
+---
+
+## A/B Test — Agentic Summary (`ab-test-agentic-summary.md`)
+
+**Ask:** Add `scripts/summarize.ts` to the `ab-test` template — a Bun/TypeScript script that gathers git context from both environments, calls the Claude API, and writes a structured markdown judgment to `scratch/`.
+
+**Done (pure template addition):**
+- `scripts/summarize.ts` — gathers commit log + diff since merge-base for each env via `execSync`; caps context at ~80k tokens with visible `[truncated]` marker; sends single-user-message prompt to Claude; writes front-matter + API response to `scratch/summary-<ts>.md`; supports `--repo`, `--model`, `--context`, `--output`, `--help` flags
+- `package.json` — bun project manifest with `@anthropic-ai/sdk ^0.36.0`; `name` rendered via `{{.LabName}}`
+- `mise.toml` — `[tools] bun = "latest"`, `ANTHROPIC_MODEL = "claude-sonnet-4-6"` in `[env]`, `[tasks.summarize]` running `bun run scripts/summarize.ts`
+- 4 tests: script exists, template vars rendered (no raw `{{`), package.json has lab name + SDK dep, mise.toml has summarize task + bun tool + ANTHROPIC_MODEL
