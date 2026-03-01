@@ -732,6 +732,10 @@ func TestAbTestTemplate_RunAgentsRendersLabName(t *testing.T) {
 	if !strings.Contains(content, `"my-svc"`) {
 		t.Errorf("expected repo name in REPOS array, got:\n%s", content)
 	}
+	// No raw template syntax must remain
+	if strings.Contains(content, "{{") {
+		t.Errorf("expected all template syntax rendered, but found raw {{ in run-agents.sh:\n%s", content)
+	}
 }
 
 func TestAbTestTemplate_SetupShIsVerbatim(t *testing.T) {
@@ -971,5 +975,129 @@ func TestAbTestTemplate_MiseTomlHasSummarizeTask(t *testing.T) {
 	}
 	if !strings.Contains(content, "ANTHROPIC_MODEL") {
 		t.Errorf("expected ANTHROPIC_MODEL in mise.toml env section, not found")
+	}
+}
+
+func TestAbTestTemplate_CompareLogsRendersLabName(t *testing.T) {
+	// compare-logs.sh uses {{.LabName}} and REPOS — all template syntax must be rendered.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("logs-lab", "my-api")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "scripts", "compare-logs.sh"))
+	if err != nil {
+		t.Fatalf("reading compare-logs.sh: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, `LAB_NAME="logs-lab"`) {
+		t.Errorf("expected LAB_NAME substituted in compare-logs.sh, got:\n%s", content)
+	}
+	if !strings.Contains(content, `"my-api"`) {
+		t.Errorf("expected repo name in REPOS array in compare-logs.sh, got:\n%s", content)
+	}
+	if strings.Contains(content, "{{") {
+		t.Errorf("expected all template syntax rendered in compare-logs.sh, but found raw {{ in:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_CompareTestsRendersLabName(t *testing.T) {
+	// compare-tests.sh uses {{.LabName}} and REPOS — all template syntax must be rendered.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("tests-lab", "svc-b")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "scripts", "compare-tests.sh"))
+	if err != nil {
+		t.Fatalf("reading compare-tests.sh: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, `LAB_NAME="tests-lab"`) {
+		t.Errorf("expected LAB_NAME substituted in compare-tests.sh, got:\n%s", content)
+	}
+	if !strings.Contains(content, `"svc-b"`) {
+		t.Errorf("expected repo name in REPOS array in compare-tests.sh, got:\n%s", content)
+	}
+	if strings.Contains(content, "{{") {
+		t.Errorf("expected all template syntax rendered in compare-tests.sh, but found raw {{ in:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
+	// When a lab has multiple repos, all repo names must appear in the REPOS array
+	// of every script that embeds it via {{range}}.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	vars := Vars{
+		LabName: "multi-lab",
+		Environments: []EnvVar{
+			{
+				Name: "a",
+				Repos: []RepoVar{
+					{Name: "frontend", WorktreePath: "env-a/repos/frontend", Branch: "repolab/multi-lab/a/frontend"},
+					{Name: "backend", WorktreePath: "env-a/repos/backend", Branch: "repolab/multi-lab/a/backend"},
+				},
+			},
+			{
+				Name: "b",
+				Repos: []RepoVar{
+					{Name: "frontend", WorktreePath: "env-b/repos/frontend", Branch: "repolab/multi-lab/b/frontend"},
+					{Name: "backend", WorktreePath: "env-b/repos/backend", Branch: "repolab/multi-lab/b/backend"},
+				},
+			},
+		},
+	}
+	if err := Render(tpl, dest, vars); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	scripts := []string{
+		"scripts/run-agents.sh",
+		"scripts/diff-envs.sh",
+		"scripts/compare-logs.sh",
+		"scripts/compare-tests.sh",
+	}
+	for _, script := range scripts {
+		data, err := os.ReadFile(filepath.Join(dest, script))
+		if err != nil {
+			t.Fatalf("reading %s: %v", script, err)
+		}
+		content := string(data)
+		if !strings.Contains(content, `"frontend"`) {
+			t.Errorf("%s: expected 'frontend' in REPOS array, got:\n%s", script, content)
+		}
+		if !strings.Contains(content, `"backend"`) {
+			t.Errorf("%s: expected 'backend' in REPOS array, got:\n%s", script, content)
+		}
+		if strings.Contains(content, "{{") {
+			t.Errorf("%s: expected all template syntax rendered, but found raw {{ in:\n%s", script, content)
+		}
+	}
+
+	// The compare-all task in mise.toml must contain both repos (rendered from {{range}}).
+	miseData, err := os.ReadFile(filepath.Join(dest, "mise.toml"))
+	if err != nil {
+		t.Fatalf("reading mise.toml: %v", err)
+	}
+	mise := string(miseData)
+	if !strings.Contains(mise, "--repo frontend") {
+		t.Errorf("mise.toml compare-all: expected --repo frontend, got:\n%s", mise)
+	}
+	if !strings.Contains(mise, "--repo backend") {
+		t.Errorf("mise.toml compare-all: expected --repo backend, got:\n%s", mise)
 	}
 }

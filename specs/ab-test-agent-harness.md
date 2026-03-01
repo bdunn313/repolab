@@ -11,7 +11,7 @@ Implemented as a pure template addition — no Go codebase changes needed.
 - `internal/template/templates/ab-test/scripts/setup.sh` — post_init script; `chmod +x scripts/*.sh` so all helpers become executable at lab creation
 - `internal/template/templates/ab-test/scripts/run-agents.sh` — full harness with headless mode (parallel background processes + log capture + summary table) and tmux mode (detached session with one window per env); lab name and repo list rendered by `text/template` at creation time
 - `internal/template/templates/ab-test/mise.toml` — `run-claude`, `run-gemini`, and `run-tmux` tasks
-- `internal/template/template_test.go` — four new tests: `TestAbTestTemplate_PostInitIsSetupSh`, `TestAbTestTemplate_RunAgentsRendersLabName`, `TestAbTestTemplate_SetupShIsVerbatim`
+- `internal/template/template_test.go` — three tests: `TestAbTestTemplate_PostInitIsSetupSh`, `TestAbTestTemplate_RunAgentsRendersLabName` (strengthened to also assert no raw `{{` in rendered output), `TestAbTestTemplate_SetupShIsVerbatim`
 
 ## Overview
 
