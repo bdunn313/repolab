@@ -1,7 +1,16 @@
 # A/B Test — Agentic Summary Script
 
 ## Status
-**NOT STARTED**
+**DONE** — 2026-02-28
+
+## Summary
+
+Implemented as a pure template addition — no Go codebase changes needed.
+
+- `internal/template/templates/ab-test/scripts/summarize.ts` — TypeScript script (executed with bun) that gathers git context (commit log + diff since merge-base) from both environments, calls the Claude API via `@anthropic-ai/sdk`, and writes a structured markdown judgment to `scratch/summary-<ts>.md`; supports `--repo`, `--model`, `--context`, `--output`, and `--help` flags; includes a token-budget truncation guard at ~80k tokens
+- `internal/template/templates/ab-test/package.json` — bun project manifest declaring `@anthropic-ai/sdk ^0.36.0`; `name` field rendered via `{{.LabName}}` at lab creation
+- `internal/template/templates/ab-test/mise.toml` — added `[tools]` section with `bun = "latest"`, `ANTHROPIC_MODEL = "claude-sonnet-4-6"` to `[env]`, and `[tasks.summarize]` task running `bun run scripts/summarize.ts`
+- `internal/template/template_test.go` — four new tests: `TestAbTestTemplate_SummarizeScriptExists` (file rendered), `TestAbTestTemplate_SummarizeRendersLabName` (template vars substituted, no raw `{{` in output), `TestAbTestTemplate_PackageJsonExists` (package.json rendered with lab name and SDK dep), `TestAbTestTemplate_MiseTomlHasSummarizeTask` (bun tool, ANTHROPIC_MODEL, and summarize task all present)
 
 ## Overview
 

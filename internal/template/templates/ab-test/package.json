@@ -1,0 +1,10 @@
+{
+  "name": "{{.LabName}}-ab-lab",
+  "private": true,
+  "scripts": {
+    "summarize": "bun run scripts/summarize.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.36.0"
+  }
+}

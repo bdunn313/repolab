@@ -866,3 +866,110 @@ func TestAbTestTemplate_CompareAllRendersRepos(t *testing.T) {
 		t.Errorf("expected template syntax to be rendered, but found raw {{range}} in:\n%s", content)
 	}
 }
+
+func TestAbTestTemplate_SummarizeScriptExists(t *testing.T) {
+	// scripts/summarize.ts must be rendered into the lab after Render.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("sum-lab", "my-svc")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	path := filepath.Join(dest, "scripts", "summarize.ts")
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("expected scripts/summarize.ts to be created: %v", err)
+	}
+}
+
+func TestAbTestTemplate_SummarizeRendersLabName(t *testing.T) {
+	// summarize.ts uses {{.LabName}} and {{range}} — all template syntax must be rendered.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("my-lab", "api")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "scripts", "summarize.ts"))
+	if err != nil {
+		t.Fatalf("reading summarize.ts: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, `const LAB_NAME = "my-lab"`) {
+		t.Errorf("expected LAB_NAME substituted, got:\n%s", content)
+	}
+	if !strings.Contains(content, `"api"`) {
+		t.Errorf("expected repo name in REPOS array, got:\n%s", content)
+	}
+	if !strings.Contains(content, `ENV_A_BRANCH_PREFIX = "repolab/my-lab/a"`) {
+		t.Errorf("expected ENV_A_BRANCH_PREFIX substituted, got:\n%s", content)
+	}
+	if strings.Contains(content, "{{") {
+		t.Errorf("expected all template syntax rendered, but found raw {{ in:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_PackageJsonExists(t *testing.T) {
+	// package.json must be rendered with the lab name substituted and declare @anthropic-ai/sdk.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("pkg-lab", "svc")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "package.json"))
+	if err != nil {
+		t.Fatalf("reading package.json: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, "pkg-lab-ab-lab") {
+		t.Errorf("expected lab name in package.json name field, got:\n%s", content)
+	}
+	if !strings.Contains(content, "@anthropic-ai/sdk") {
+		t.Errorf("expected @anthropic-ai/sdk dependency in package.json, got:\n%s", content)
+	}
+	if strings.Contains(content, "{{") {
+		t.Errorf("expected template syntax rendered in package.json, but found raw {{ in:\n%s", content)
+	}
+}
+
+func TestAbTestTemplate_MiseTomlHasSummarizeTask(t *testing.T) {
+	// The rendered mise.toml must contain the summarize task and bun tool declaration.
+	tpl, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	dest := t.TempDir()
+	if err := Render(tpl, dest, abTestVars("sum-task-lab", "backend")); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dest, "mise.toml"))
+	if err != nil {
+		t.Fatalf("reading mise.toml: %v", err)
+	}
+	content := string(data)
+
+	if !strings.Contains(content, "[tasks.summarize]") {
+		t.Errorf("expected [tasks.summarize] in mise.toml, not found")
+	}
+	if !strings.Contains(content, "bun run scripts/summarize.ts") {
+		t.Errorf("expected summarize run command in mise.toml, not found")
+	}
+	if !strings.Contains(content, `bun = "latest"`) {
+		t.Errorf("expected bun tool declaration in mise.toml, not found")
+	}
+	if !strings.Contains(content, "ANTHROPIC_MODEL") {
+		t.Errorf("expected ANTHROPIC_MODEL in mise.toml env section, not found")
+	}
+}

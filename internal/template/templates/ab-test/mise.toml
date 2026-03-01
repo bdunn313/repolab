@@ -1,5 +1,9 @@
+[tools]
+bun = "latest"
+
 [env]
 LAB_NAME = "{{.LabName}}"
+ANTHROPIC_MODEL = "claude-sonnet-4-6"
 
 # ---------------------------------------------------------------------------
 # Agent harness tasks — run an AI agent in both A/B environments simultaneously
@@ -41,3 +45,11 @@ scripts/diff-envs.sh --repo {{.Name}}
 scripts/compare-logs.sh --repo {{.Name}}
 {{end -}}
 """
+
+# ---------------------------------------------------------------------------
+# Summary task — AI-powered comparison of env-a vs env-b
+# ---------------------------------------------------------------------------
+
+[tasks.summarize]
+description = "Generate an AI comparison summary of env-a vs env-b changes"
+run = "bun run scripts/summarize.ts"
