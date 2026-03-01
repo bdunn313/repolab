@@ -6,7 +6,8 @@
 #
 # Options:
 #   -a, --agent <name>    Agent to use: claude (default), codex, gemini
-#   -r, --repo  <name>    Target repo inside each env (default: first repo)
+#   -r, --repo  <name>    Target repo inside each env (headless default: all repos
+#                         run sequentially; tmux default: first repo)
 #   -t, --tmux            Start agents in a new tmux session (headed mode)
 #   -s, --session <name>  tmux session name (default: repolab-<lab-name>)
 #   -h, --help            Print this help and exit
@@ -36,7 +37,7 @@ Usage: scripts/run-agents.sh [OPTIONS] -- PROMPT
 
 Options:
   -a, --agent <name>    Agent to use: claude (default), codex, gemini
-  -r, --repo  <name>    Target repo inside each env (default: first repo)
+  -r, --repo  <name>    Target repo inside each env (headless default: all repos)
   -t, --tmux            Start agents in a new tmux session (headed mode)
   -s, --session <name>  tmux session name (default: repolab-<lab-name>)
   -h, --help            Print this help and exit
@@ -45,7 +46,7 @@ Environment variables:
   REPOLAB_AGENT         Overrides --agent flag
 
 Examples:
-  # Headless: run both envs in background, log output to scratch/
+  # Headless: run all repos in both envs in background, log output to scratch/
   scripts/run-agents.sh -- "Refactor the auth module to use JWT"
 
   # Headless with a specific agent and repo
@@ -70,11 +71,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── Resolve target repo ────────────────────────────────────────────────────
-if [[ -z "$REPO" ]]; then
+# Headless mode: --repo is optional; omitting it runs all repos sequentially
+# within each env's background subshell (see run_headless below).
+# Tmux mode: interactive sessions target one repo at a time, so we default
+# to the first repo when --repo is not given.
+if [[ "$TMUX_MODE" == true && -z "$REPO" ]]; then
   REPO="${REPOS[0]:-}"
 fi
 
-if [[ -z "$REPO" ]]; then
+if [[ "$TMUX_MODE" == true && -z "$REPO" ]]; then
   echo "error: no repo found in lab" >&2
   exit 1
 fi
@@ -85,17 +90,6 @@ if ! command -v "$AGENT" &>/dev/null; then
   echo "Install it or choose another agent with --agent (claude, codex, gemini)" >&2
   exit 1
 fi
-
-# ── Resolve env directories ────────────────────────────────────────────────
-ENV_A_DIR="${LAB_DIR}/env-a/repos/${REPO}"
-ENV_B_DIR="${LAB_DIR}/env-b/repos/${REPO}"
-
-for dir in "$ENV_A_DIR" "$ENV_B_DIR"; do
-  if [[ ! -d "$dir" ]]; then
-    echo "error: directory not found: $dir" >&2
-    exit 1
-  fi
-done
 
 # ── Headless mode ──────────────────────────────────────────────────────────
 run_headless() {
@@ -113,12 +107,39 @@ run_headless() {
     *)       cmd_args=("$AGENT" "$PROMPT") ;;
   esac
 
+  # Determine which repos to run. If --repo was given, target only that repo;
+  # otherwise iterate all repos sequentially within each env's subshell.
+  local -a target_repos
+  if [[ -n "$REPO" ]]; then
+    target_repos=("$REPO")
+  else
+    target_repos=("${REPOS[@]}")
+  fi
+
   echo "Starting ${AGENT} in env-a → scratch/run-${ts}-a.log"
-  (cd "$ENV_A_DIR" && "${cmd_args[@]}" >"$log_a" 2>&1) &
+  (
+    for repo in "${target_repos[@]}"; do
+      repo_dir="${LAB_DIR}/env-a/repos/${repo}"
+      if [[ ! -d "$repo_dir" ]]; then
+        echo "warning: directory not found, skipping: $repo_dir" >&2
+        continue
+      fi
+      (cd "$repo_dir" && "${cmd_args[@]}") >> "$log_a" 2>&1
+    done
+  ) &
   local pid_a=$!
 
   echo "Starting ${AGENT} in env-b → scratch/run-${ts}-b.log"
-  (cd "$ENV_B_DIR" && "${cmd_args[@]}" >"$log_b" 2>&1) &
+  (
+    for repo in "${target_repos[@]}"; do
+      repo_dir="${LAB_DIR}/env-b/repos/${repo}"
+      if [[ ! -d "$repo_dir" ]]; then
+        echo "warning: directory not found, skipping: $repo_dir" >&2
+        continue
+      fi
+      (cd "$repo_dir" && "${cmd_args[@]}") >> "$log_b" 2>&1
+    done
+  ) &
   local pid_b=$!
 
   # Wait for both, capturing exit codes independently
@@ -139,6 +160,9 @@ run_tmux() {
     echo "Install tmux or omit --tmux to use headless mode" >&2
     exit 1
   fi
+
+  local env_a_dir="${LAB_DIR}/env-a/repos/${REPO}"
+  local env_b_dir="${LAB_DIR}/env-b/repos/${REPO}"
 
   # Attach to existing session rather than recreating it
   if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
@@ -161,11 +185,11 @@ run_tmux() {
 
   # Create detached session; first window covers env-a
   tmux new-session -d -s "$SESSION_NAME" -n "env-a"
-  tmux send-keys -t "${SESSION_NAME}:env-a" "cd '${ENV_A_DIR}' && ${headed_cmd}" Enter
+  tmux send-keys -t "${SESSION_NAME}:env-a" "cd '${env_a_dir}' && ${headed_cmd}" Enter
 
   # Second window for env-b
   tmux new-window -t "$SESSION_NAME" -n "env-b"
-  tmux send-keys -t "${SESSION_NAME}:env-b" "cd '${ENV_B_DIR}' && ${headed_cmd}" Enter
+  tmux send-keys -t "${SESSION_NAME}:env-b" "cd '${env_b_dir}' && ${headed_cmd}" Enter
 
   # Return focus to env-a
   tmux select-window -t "${SESSION_NAME}:env-a"

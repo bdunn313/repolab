@@ -1,7 +1,7 @@
 # run-agents.sh — Multi-Repo Default Behavior
 
 ## Status
-**TODO**
+**DONE**
 
 ## Overview
 
@@ -75,3 +75,19 @@ after the change.
 
 - Parallel multi-repo runs within a single env (sequential is correct per original spec)
 - Tmux multi-repo window creation (one window per env is sufficient for interactive use)
+
+## Implementation Summary
+
+Updated `internal/template/templates/ab-test/scripts/run-agents.sh`:
+
+- In headless mode, when `--repo` is not given, the script now iterates all repos in
+  `REPOS` sequentially within each env's background subshell (`target_repos=("${REPOS[@]}")`).
+- When `--repo` is given, only that repo is targeted (prior behavior preserved).
+- Tmux mode defaults to the first repo when `--repo` is not given (unchanged); added a
+  comment explaining the headless vs. tmux distinction.
+- Removed the early single-directory existence validation (old lines 90–98). Directory
+  validation now happens inside the per-repo loop with a `warning:` message to stderr and
+  `continue` on missing dirs.
+- `ENV_A_DIR`/`ENV_B_DIR` script-level vars replaced by local vars inside `run_tmux()`.
+- All existing template tests pass; `TestAbTestTemplate_MultiRepoVarsRendered` confirms
+  both repo names appear in the rendered `REPOS` array of `run-agents.sh`.
