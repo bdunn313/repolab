@@ -1,7 +1,15 @@
 # Lab Name Validation
 
 ## Status
-OPEN
+DONE
+
+## Summary
+
+Added `ValidateLabName(name string) error` to `internal/git/worktree.go`. Validates that
+the name is non-empty, matches `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`, does not contain `..`, and
+does not end in `.lock`. Table-driven tests added to `internal/git/worktree_test.go`.
+Updated `cmd/lab/create.go` to call `igit.ValidateLabName` in place of the bare empty
+check, covering both the CLI-arg and TUI-input paths.
 
 ## Overview
 

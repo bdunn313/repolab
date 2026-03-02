@@ -1,6 +1,37 @@
 package git
 
-import "testing"
+import (
+	"testing"
+)
+
+func TestValidateLabName(t *testing.T) {
+	cases := []struct {
+		name    string
+		wantErr bool
+	}{
+		{"auth-fix", false},
+		{"feature.1", false},
+		{"my_lab", false},
+		{"HEAD", false},
+		{"a", false},
+		{"", true},
+		{"my lab", true},
+		{"fix/thing", true},
+		{"a..b", true},
+		{"name.lock", true},
+		{"-bad-start", true},
+		{".bad-start", true},
+	}
+	for _, tc := range cases {
+		err := ValidateLabName(tc.name)
+		if tc.wantErr && err == nil {
+			t.Errorf("ValidateLabName(%q): expected error, got nil", tc.name)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("ValidateLabName(%q): unexpected error: %v", tc.name, err)
+		}
+	}
+}
 
 func TestBranchName(t *testing.T) {
 	cases := []struct{ lab, repo, want string }{

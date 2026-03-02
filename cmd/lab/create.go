@@ -47,8 +47,8 @@ func runCreate(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
-	if labName == "" {
-		return fmt.Errorf("lab name cannot be empty")
+	if err := igit.ValidateLabName(labName); err != nil {
+		return err
 	}
 
 	// Select repos

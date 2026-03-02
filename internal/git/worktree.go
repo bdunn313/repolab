@@ -6,8 +6,31 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var validLabName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// ValidateLabName returns an error if name is not a valid lab name.
+// Valid names start with a letter or digit and contain only letters, digits,
+// hyphens, underscores, and dots. Double dots and the ".lock" suffix are also
+// rejected because git forbids them in branch name components.
+func ValidateLabName(name string) error {
+	if name == "" {
+		return fmt.Errorf("lab name cannot be empty")
+	}
+	if !validLabName.MatchString(name) {
+		return fmt.Errorf("lab name %q contains invalid characters; use letters, digits, hyphens, underscores, and dots only", name)
+	}
+	if strings.Contains(name, "..") {
+		return fmt.Errorf("lab name %q contains '..', which is not allowed", name)
+	}
+	if strings.HasSuffix(name, ".lock") {
+		return fmt.Errorf("lab name %q cannot end in '.lock'", name)
+	}
+	return nil
+}
 
 // RepoName returns the base name of the repo from its path.
 func RepoName(repoPath string) string {
