@@ -209,6 +209,11 @@ func CopyTo(t *Template, destDir string) error {
 // Scaffold creates a new user template directory at destDir by copying base and
 // rewriting the meta file with name and description. It returns an error if
 // destDir already exists.
+//
+// The scaffolded template starts from the base's full Meta (preserving fields
+// like Environments and WorktreeDir) and overrides only Name and Description.
+// Extends and PostInit are cleared: the new template is standalone and has no
+// post_init script of its own.
 func Scaffold(base *Template, destDir, name, description string) error {
 	if _, err := os.Stat(destDir); err == nil {
 		return fmt.Errorf("destination already exists: %s", destDir)
@@ -217,11 +222,11 @@ func Scaffold(base *Template, destDir, name, description string) error {
 		_ = os.RemoveAll(destDir)
 		return fmt.Errorf("copying base template: %w", err)
 	}
-	meta := Meta{
-		Name:        name,
-		Description: description,
-		WorktreeDir: base.Meta.WorktreeDir,
-	}
+	meta := base.Meta
+	meta.Name = name
+	meta.Description = description
+	meta.Extends = ""  // new template is standalone, not inheriting
+	meta.PostInit = "" // post_init is template-specific; caller adds their own
 	data, err := marshalMeta(meta)
 	if err != nil {
 		_ = os.RemoveAll(destDir)

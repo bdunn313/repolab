@@ -13,10 +13,22 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var newBaseFlag string
+
+func init() {
+	newCmd.Flags().StringVar(&newBaseFlag, "base", "multi-repo",
+		"Template to use as a starting point (default: multi-repo)")
+}
+
 var newCmd = &cobra.Command{
 	Use:   "new <name>",
-	Short: "Scaffold a new custom template",
-	Long: `Create a new custom template by copying the built-in multi-repo template.
+	Short: "Scaffold a new custom template from an existing template",
+	Long: `Create a new custom template by copying an existing template.
+
+By default the built-in multi-repo template is used as the starting point.
+Use --base to scaffold from any available template (e.g. ab-test):
+
+  repolab template new my-ab-variant --base ab-test
 
 The new template is placed in your configured templates_dir. If templates_dir is
 not set in your config, you will be prompted for a directory.
@@ -65,10 +77,10 @@ func runNew(cmd *cobra.Command, args []string) error {
 
 	destDir := filepath.Join(cfg.TemplatesDir, name)
 
-	// Find the built-in multi-repo template as a base.
-	base, err := itemplate.FindByName("multi-repo", "")
+	// Find the base template (default: multi-repo, overridden by --base flag).
+	base, err := itemplate.FindByName(newBaseFlag, cfg.TemplatesDir)
 	if err != nil {
-		return fmt.Errorf("finding base template: %w", err)
+		return fmt.Errorf("finding base template %q: %w", newBaseFlag, err)
 	}
 
 	description := fmt.Sprintf("Custom template based on %s", base.Meta.Name)

@@ -1034,6 +1034,75 @@ func TestAbTestTemplate_CompareTestsRendersLabName(t *testing.T) {
 	}
 }
 
+func TestScaffold_FromAbTest_PreservesEnvironments(t *testing.T) {
+	// Scaffold a new template using the embedded ab-test as base.
+	// The resulting .repolab.tpl.yml must contain both environments (a and b).
+	abTest, err := FindByName("ab-test", "")
+	if err != nil {
+		t.Fatalf("FindByName ab-test: %v", err)
+	}
+	dest := filepath.Join(t.TempDir(), "my-ab-variant")
+
+	if err := Scaffold(abTest, dest, "my-ab-variant", "Custom A/B variant"); err != nil {
+		t.Fatalf("Scaffold: %v", err)
+	}
+
+	meta, err := readMeta(os.DirFS(dest))
+	if err != nil {
+		t.Fatalf("readMeta: %v", err)
+	}
+	if meta.Name != "my-ab-variant" {
+		t.Errorf("Name: got %q, want my-ab-variant", meta.Name)
+	}
+	if len(meta.Environments) != 2 {
+		t.Fatalf("Environments: got %d, want 2", len(meta.Environments))
+	}
+	envNames := []string{meta.Environments[0].Name, meta.Environments[1].Name}
+	if envNames[0] != "a" || envNames[1] != "b" {
+		t.Errorf("Environments names: got %v, want [a b]", envNames)
+	}
+}
+
+func TestScaffold_ClearsExtendsAndPostInit(t *testing.T) {
+	// A base that has both extends and post_init set. After Scaffold the new
+	// template's meta must have both fields cleared.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: base-with-extras\ndescription: base\nworktree_dir: repos\nextends: multi-repo\npost_init: scripts/setup.sh\n"),
+		},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("hello\n")},
+		"scripts/setup.sh": &fstest.MapFile{Data: []byte("#!/bin/sh\n")},
+	}
+	base := &Template{
+		Meta: Meta{
+			Name:        "base-with-extras",
+			WorktreeDir: "repos",
+			Extends:     "multi-repo",
+			PostInit:    "scripts/setup.sh",
+		},
+		FS: baseFS,
+	}
+	dest := filepath.Join(t.TempDir(), "clean-tpl")
+
+	if err := Scaffold(base, dest, "clean-tpl", "Should have no extends/post_init"); err != nil {
+		t.Fatalf("Scaffold: %v", err)
+	}
+
+	meta, err := readMeta(os.DirFS(dest))
+	if err != nil {
+		t.Fatalf("readMeta: %v", err)
+	}
+	if meta.Extends != "" {
+		t.Errorf("Extends: got %q, want empty (should be cleared)", meta.Extends)
+	}
+	if meta.PostInit != "" {
+		t.Errorf("PostInit: got %q, want empty (should be cleared)", meta.PostInit)
+	}
+	if meta.WorktreeDir != "repos" {
+		t.Errorf("WorktreeDir: got %q, want repos (should be preserved)", meta.WorktreeDir)
+	}
+}
+
 func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
 	// When a lab has multiple repos, all repo names must appear in the REPOS array
 	// of every script that embeds it via {{range}}.

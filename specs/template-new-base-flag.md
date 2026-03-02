@@ -1,7 +1,26 @@
 # `template new`: Add `--base` Flag for Custom Starting Points
 
 ## Status
-OPEN
+DONE
+
+## Summary
+
+Added `--base` string flag (default `"multi-repo"`) to `cmd/template/new.go`. The flag
+is registered in a new `init()` func in `new.go` and passed to `itemplate.FindByName` so
+any available template (embedded or user-defined) can be used as the scaffolding starting
+point. Updated `Short` and `Long` descriptions to document the flag.
+
+Updated `Scaffold` in `internal/template/template.go`: instead of constructing a `Meta`
+from scratch (copying only `WorktreeDir`), the function now starts from `base.Meta` and
+overrides only `Name` and `Description`. `Extends` and `PostInit` are explicitly cleared
+so the scaffolded template is standalone. This ensures that scaffolding from `ab-test`
+preserves the `Environments` block in the new template's `.repolab.tpl.yml`.
+
+Added two tests to `internal/template/template_test.go`:
+- `TestScaffold_FromAbTest_PreservesEnvironments` — scaffolds from the embedded ab-test
+  and asserts the resulting `.repolab.tpl.yml` contains both environment entries (a, b).
+- `TestScaffold_ClearsExtendsAndPostInit` — scaffolds from a base with `extends` and
+  `post_init` set; asserts both fields are empty and `WorktreeDir` is preserved.
 
 ## Overview
 
