@@ -1,7 +1,24 @@
 # Fix: Partial Worktree Creation Leaves Orphaned Git Worktrees
 
 ## Status
-OPEN
+DONE
+
+## Summary
+
+Added a `worktreeRecord` tracking slice and `cleanupAll` closure to `Create` in
+`internal/lab/lab.go`. On any `AddWorktree` failure, `cleanupAll` removes all
+previously-created worktrees and branches before deleting the lab directory, ensuring no
+dangling git worktree entries remain in source repos. The same closure is now called when
+template rendering or state-write fails after all worktrees are created. Applied to both
+the single-env and multi-env loops. Rollback errors are printed to stderr so the original
+error is always returned to the caller.
+
+Added `internal/lab/create_test.go` with:
+- `TestCreate_SingleEnv_WritesStateAndWorktrees` — happy path: two real git repos, verifies
+  state file, branch naming, and `git worktree list` entries in each source repo.
+- `TestCreate_RollsBackWorktreesOnFailure` — uses one real repo + one non-git directory;
+  asserts error is returned, lab dir is gone, and `git worktree list` on repo1 shows only
+  the HEAD worktree (no dangling entries).
 
 ## Overview
 

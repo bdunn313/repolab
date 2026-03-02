@@ -37,6 +37,24 @@ func Create(opts CreateOptions) (string, error) {
 		return "", fmt.Errorf("creating lab directory: %w", err)
 	}
 
+	// Track successfully-created worktrees so they can be rolled back on failure.
+	type worktreeRecord struct {
+		repoPath, worktreePath, branch string
+	}
+	var created []worktreeRecord
+
+	cleanupAll := func() {
+		for _, w := range created {
+			if err := igit.RemoveWorktree(w.repoPath, w.worktreePath); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: rollback: removing worktree %s: %v\n", w.worktreePath, err)
+			}
+			if err := igit.DeleteBranch(w.repoPath, w.branch); err != nil {
+				fmt.Fprintf(os.Stderr, "warning: rollback: deleting branch %s: %v\n", w.branch, err)
+			}
+		}
+		_ = os.RemoveAll(labDir)
+	}
+
 	// Build repo vars and state — two modes: single-env (default) and multi-env (A/B).
 	var repoVars []itemplate.RepoVar
 	var repoStates []RepoState
@@ -67,9 +85,10 @@ func Create(opts CreateOptions) (string, error) {
 				})
 
 				if err := igit.AddWorktree(repoPath, worktreeAbsPath, branch); err != nil {
-					_ = os.RemoveAll(labDir)
+					cleanupAll()
 					return "", fmt.Errorf("creating worktree for %s in env %s: %w", name, env.Name, err)
 				}
+				created = append(created, worktreeRecord{repoPath, worktreeAbsPath, branch})
 			}
 			envVars = append(envVars, itemplate.EnvVar{Name: env.Name, Repos: envRepoVars})
 		}
@@ -95,9 +114,10 @@ func Create(opts CreateOptions) (string, error) {
 			})
 
 			if err := igit.AddWorktree(repoPath, worktreeAbsPath, branch); err != nil {
-				_ = os.RemoveAll(labDir)
+				cleanupAll()
 				return "", fmt.Errorf("creating worktree for %s: %w", name, err)
 			}
+			created = append(created, worktreeRecord{repoPath, worktreeAbsPath, branch})
 		}
 	}
 
@@ -105,7 +125,7 @@ func Create(opts CreateOptions) (string, error) {
 	vars := itemplate.NewVars(opts.Name, repoVars)
 	vars.Environments = envVars
 	if err := itemplate.Render(opts.Template, labDir, vars); err != nil {
-		_ = os.RemoveAll(labDir)
+		cleanupAll()
 		return "", fmt.Errorf("rendering template: %w", err)
 	}
 
@@ -118,6 +138,7 @@ func Create(opts CreateOptions) (string, error) {
 		Repos:       repoStates,
 	}
 	if err := WriteState(labDir, state); err != nil {
+		cleanupAll()
 		return "", fmt.Errorf("writing lab state: %w", err)
 	}
 
