@@ -69,10 +69,9 @@ func TestHookPaths_HasGlobalFallback(t *testing.T) {
 // --- Run ---
 
 func TestRun_NoHookFound(t *testing.T) {
+	// Run with no hook present should complete without panicking.
 	dir := t.TempDir()
-	if err := Run("post-create", dir); err != nil {
-		t.Errorf("Run with no hook should return nil, got: %v", err)
-	}
+	Run("post-create", dir) // void — no error to check
 }
 
 func TestRun_LabLocalHookExecuted(t *testing.T) {
@@ -88,9 +87,7 @@ func TestRun_LabLocalHookExecuted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Run("post-create", labDir); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	Run("post-create", labDir)
 	if _, err := os.Stat(marker); err != nil {
 		t.Error("hook script was not executed (marker file missing)")
 	}
@@ -110,9 +107,7 @@ func TestRun_LabLocalHookReceivesEnvVars(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Run("post-create", labDir); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	Run("post-create", labDir)
 
 	data, err := os.ReadFile(outFile)
 	if err != nil {
@@ -131,7 +126,9 @@ func TestRun_LabLocalHookReceivesEnvVars(t *testing.T) {
 	}
 }
 
-func TestRun_NonZeroExitReturnsNil(t *testing.T) {
+func TestRun_NonZeroExitDoesNotPanic(t *testing.T) {
+	// A failing hook should print a warning to stderr but must not panic or block.
+	// The void return type makes the "never returns error" contract explicit.
 	labDir := t.TempDir()
 	hooksDir := filepath.Join(labDir, ".repolab", "hooks")
 	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
@@ -143,10 +140,7 @@ func TestRun_NonZeroExitReturnsNil(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A non-zero hook exit should print a warning but never return an error.
-	if err := Run("pre-teardown", labDir); err != nil {
-		t.Errorf("expected nil for non-zero hook exit, got: %v", err)
-	}
+	Run("pre-teardown", labDir) // must complete without panicking
 }
 
 func TestRun_NonExecutableHookSkipped(t *testing.T) {
@@ -163,9 +157,7 @@ func TestRun_NonExecutableHookSkipped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Run("post-create", labDir); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	Run("post-create", labDir)
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("non-executable hook must not be run")
 	}

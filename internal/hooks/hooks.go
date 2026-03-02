@@ -24,14 +24,14 @@ const (
 // Run executes the hook for the given event in the context of labPath.
 // It searches for an executable script in the lab-local hooks directory first,
 // then the global config hooks directory, and runs the first one found.
-// A non-zero exit is printed as a warning to stderr but does not return an error.
-func Run(event, labPath string) error {
+// A non-zero exit is printed as a warning to stderr; hooks never fail the primary operation.
+func Run(event, labPath string) {
 	for _, p := range hookPaths(event, labPath) {
 		if isExecutable(p) {
-			return exec(p, labPath, event)
+			execHook(p, labPath, event)
+			return
 		}
 	}
-	return nil
 }
 
 // hookPaths returns the candidate hook script paths in priority order.
@@ -52,9 +52,9 @@ func isExecutable(path string) bool {
 	return !info.IsDir() && info.Mode()&0o111 != 0
 }
 
-// exec runs the hook script with the standard repolab environment variables.
-// Non-zero exit is printed as a warning; the function always returns nil.
-func exec(scriptPath, labPath, event string) error {
+// execHook runs the hook script with the standard repolab environment variables.
+// Non-zero exit is printed as a warning; the function never fails the caller.
+func execHook(scriptPath, labPath, event string) {
 	cmd := osexec.Command(scriptPath)
 	cmd.Env = append(os.Environ(),
 		"REPOLAB_LAB_DIR="+labPath,
@@ -67,5 +67,4 @@ func exec(scriptPath, labPath, event string) error {
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: hook %q exited with error: %v\n", event, err)
 	}
-	return nil
 }

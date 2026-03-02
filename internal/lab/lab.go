@@ -4,6 +4,7 @@
 package lab
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -126,7 +127,7 @@ func Create(opts CreateOptions) (string, error) {
 		}
 	}
 
-	_ = hooks.Run(hooks.EventPostCreate, labDir)
+	hooks.Run(hooks.EventPostCreate, labDir)
 
 	return labDir, nil
 }
@@ -230,7 +231,7 @@ func Teardown(opts TeardownOptions) error {
 		return fmt.Errorf("reading lab state for %q: %w", opts.Name, err)
 	}
 
-	_ = hooks.Run(hooks.EventPreTeardown, labDir)
+	hooks.Run(hooks.EventPreTeardown, labDir)
 
 	if !opts.Force {
 		statuses, err := CheckTeardownSafety(labDir, state.Repos)
@@ -263,10 +264,10 @@ func Teardown(opts TeardownOptions) error {
 		errs = append(errs, fmt.Errorf("removing lab directory: %w", err))
 	}
 
-	_ = hooks.Run(hooks.EventPostTeardown, labDir)
+	hooks.Run(hooks.EventPostTeardown, labDir)
 
 	if len(errs) > 0 {
-		return fmt.Errorf("teardown encountered errors: %v", errs)
+		return fmt.Errorf("teardown encountered errors: %w", errors.Join(errs...))
 	}
 	return nil
 }
@@ -323,7 +324,7 @@ func AddRepo(opts AddRepoOptions) error {
 		return fmt.Errorf("writing lab state: %w", err)
 	}
 
-	_ = hooks.Run(hooks.EventPostAddRepo, opts.LabDir)
+	hooks.Run(hooks.EventPostAddRepo, opts.LabDir)
 	return nil
 }
 
@@ -386,7 +387,7 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 	}
 
 	if len(errs) > 0 {
-		return fmt.Errorf("remove repo encountered errors: %v", errs)
+		return fmt.Errorf("remove repo encountered errors: %w", errors.Join(errs...))
 	}
 
 	state.Repos = remaining
@@ -394,6 +395,6 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 		return fmt.Errorf("writing lab state: %w", err)
 	}
 
-	_ = hooks.Run(hooks.EventPostRemoveRepo, opts.LabDir)
+	hooks.Run(hooks.EventPostRemoveRepo, opts.LabDir)
 	return nil
 }
