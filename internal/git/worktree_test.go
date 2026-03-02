@@ -1,8 +1,48 @@
 package git
 
 import (
+	"os/exec"
+	"path/filepath"
 	"testing"
 )
+
+func TestIsRepo_ValidRepo(t *testing.T) {
+	dir := t.TempDir()
+	if err := exec.Command("git", "init", dir).Run(); err != nil {
+		t.Fatalf("git init: %v", err)
+	}
+	if !IsRepo(dir) {
+		t.Errorf("IsRepo(%q) = false, want true for initialized git repo", dir)
+	}
+}
+
+func TestIsRepo_NotARepo(t *testing.T) {
+	dir := t.TempDir()
+	if IsRepo(dir) {
+		t.Errorf("IsRepo(%q) = true, want false for plain directory", dir)
+	}
+}
+
+func TestIsRepo_Worktree(t *testing.T) {
+	// Create a base repo with a commit so a worktree can be added.
+	base := t.TempDir()
+	wt := t.TempDir()
+	cmds := [][]string{
+		{"git", "-C", base, "init"},
+		{"git", "-C", base, "commit", "--allow-empty", "-m", "init"},
+		{"git", "-C", base, "worktree", "add", wt, "HEAD"},
+	}
+	for _, args := range cmds {
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+
+	// A worktree has a .git file (not directory); IsRepo must still return true.
+	if !IsRepo(wt) {
+		t.Errorf("IsRepo(%q) = false, want true for git worktree", filepath.Base(wt))
+	}
+}
 
 func TestValidateLabName(t *testing.T) {
 	cases := []struct {

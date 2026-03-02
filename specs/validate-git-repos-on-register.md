@@ -1,7 +1,16 @@
 # Validate That Registered Paths Are Git Repositories
 
 ## Status
-OPEN
+COMPLETE
+
+## Summary
+
+Added `IsRepo(path string) bool` to `internal/git/worktree.go` using `git rev-parse --git-dir`,
+which correctly handles both regular repos and git worktrees. Updated `cmd/config/repo/add.go`
+to replace the naive `.git` directory check with `IsRepo` and a `huh` warn-and-confirm prompt.
+Updated `cmd/init.go` with the same `IsRepo` check in the path-validation branch. Added three
+tests in `internal/git/worktree_test.go` covering a valid repo, a plain directory, and a
+git worktree (`.git` file). All tests pass.
 
 ## Overview
 

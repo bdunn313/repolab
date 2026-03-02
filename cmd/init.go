@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	igit "github.com/bdunn313/repolab/internal/git"
 	"github.com/bdunn313/repolab/internal/config"
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
@@ -77,6 +78,21 @@ func runInit(cmd *cobra.Command, args []string) error {
 		// Verify it exists
 		if _, err := os.Stat(repoPath); os.IsNotExist(err) {
 			fmt.Printf("  Warning: %s does not exist\n", repoPath)
+			err = huh.NewForm(
+				huh.NewGroup(
+					huh.NewConfirm().
+						Title("Add it anyway?").
+						Value(&confirmed),
+				),
+			).Run()
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				continue
+			}
+		} else if !igit.IsRepo(repoPath) {
+			fmt.Printf("  Warning: %s does not appear to be a git repository\n", repoPath)
 			err = huh.NewForm(
 				huh.NewGroup(
 					huh.NewConfirm().

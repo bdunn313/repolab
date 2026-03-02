@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
+	igit "github.com/bdunn313/repolab/internal/git"
 	"github.com/bdunn313/repolab/internal/config"
+	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 )
 
@@ -40,10 +42,18 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("path does not exist: %s", absPath)
 	}
 
-	// Check if it looks like a git repo
-	gitDir := filepath.Join(absPath, ".git")
-	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
-		fmt.Printf("Warning: %s does not appear to be a git repository (no .git found)\n", absPath)
+	// Check if it is a git repository
+	if !igit.IsRepo(absPath) {
+		fmt.Printf("  Warning: %s does not appear to be a git repository\n", absPath)
+		var confirmed bool
+		if err := huh.NewForm(huh.NewGroup(
+			huh.NewConfirm().Title("Add it anyway?").Value(&confirmed),
+		)).Run(); err != nil {
+			return err
+		}
+		if !confirmed {
+			return nil
+		}
 	}
 
 	// Check if already registered

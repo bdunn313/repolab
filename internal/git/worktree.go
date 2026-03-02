@@ -32,6 +32,13 @@ func ValidateLabName(name string) error {
 	return nil
 }
 
+// IsRepo reports whether path is the root of a git repository.
+// It handles both regular repos (.git directory) and git worktrees (.git file).
+func IsRepo(path string) bool {
+	cmd := exec.Command("git", "-C", path, "rev-parse", "--git-dir")
+	return cmd.Run() == nil
+}
+
 // RepoName returns the base name of the repo from its path.
 func RepoName(repoPath string) string {
 	base := filepath.Base(repoPath)
