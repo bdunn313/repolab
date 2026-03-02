@@ -221,6 +221,21 @@ func (e *ErrUnsafeWorktrees) Error() string {
 	return "one or more worktrees have uncommitted or unmerged work"
 }
 
+// ErrTeardownIncomplete is returned when Teardown fails to remove one or more
+// worktrees and Force is false. The lab state file is preserved so the user
+// can inspect the problem and retry, or re-run with --force.
+type ErrTeardownIncomplete struct {
+	Errs []error
+}
+
+func (e *ErrTeardownIncomplete) Error() string {
+	return fmt.Sprintf("teardown incomplete; state file preserved for retry: %s", errors.Join(e.Errs...))
+}
+
+func (e *ErrTeardownIncomplete) Unwrap() []error {
+	return e.Errs
+}
+
 // CheckTeardownSafety inspects each repo's worktree for uncommitted work,
 // unpublished branches, unmerged commits, and out-of-date state.
 // It returns one WorktreeStatus per repo; callers can test IsClean() on each.
@@ -279,6 +294,11 @@ func Teardown(opts TeardownOptions) error {
 		if err := igit.DeleteBranch(repo.Path, repo.Branch); err != nil {
 			errs = append(errs, fmt.Errorf("deleting branch %s: %w", repo.Branch, err))
 		}
+	}
+
+	if len(errs) > 0 && !opts.Force {
+		// State file is preserved — user can inspect and retry or use --force.
+		return &ErrTeardownIncomplete{Errs: errs}
 	}
 
 	if err := os.RemoveAll(labDir); err != nil {

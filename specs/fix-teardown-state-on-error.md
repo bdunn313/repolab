@@ -1,7 +1,28 @@
 # Fix: Teardown Destroys State File When Worktree Removal Fails
 
 ## Status
-OPEN
+DONE
+
+## Summary
+
+Added `ErrTeardownIncomplete` error type in `internal/lab/lab.go`. Modified `Teardown`
+to gate `os.RemoveAll(labDir)` on `len(errs) == 0 || opts.Force`: when worktree-removal
+errors occur and `Force` is false, the function returns `&ErrTeardownIncomplete{Errs: errs}`
+immediately, leaving the state file intact. When `Force` is true the existing best-effort
+behaviour is preserved (lab dir removed regardless).
+
+Updated `cmd/lab/teardown.go` to detect `*ErrTeardownIncomplete` and render a targeted
+message pointing the user to retry or use `--force`. Also updated the `--force` flag
+description to reflect the new dual purpose (skip safety checks AND bypass state
+preservation).
+
+Added `internal/lab/teardown_test.go` with:
+- `TestTeardown_PreservesStateOnWorktreeError`: creates a real lab, gives the branch
+  an upstream so safety checks pass, then makes `.git/worktrees` unwritable so
+  `git worktree remove` fails. Asserts `ErrTeardownIncomplete` is returned and the
+  state file still exists.
+- `TestTeardown_Force_RemovesLabDir`: writes a state file pointing to a never-created
+  worktree so removal fails, then asserts that `Force: true` still removes the lab dir.
 
 ## Overview
 

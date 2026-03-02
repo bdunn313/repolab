@@ -24,7 +24,7 @@ var teardownCmd = &cobra.Command{
 
 func init() {
 	teardownCmd.Flags().BoolVarP(&teardownForce, "force", "f", false,
-		"Skip safety checks and remove worktrees even if work may be lost")
+		"Skip safety checks and remove lab directory even if worktree removal fails")
 }
 
 func runTeardown(cmd *cobra.Command, args []string) error {
@@ -90,6 +90,17 @@ func runTeardown(cmd *cobra.Command, args []string) error {
 				Force:   true,
 			})
 		}
+
+		var incomplete *ilab.ErrTeardownIncomplete
+		if errors.As(err, &incomplete) {
+			warn := lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
+			fmt.Println(warn.Render("teardown incomplete — one or more worktrees could not be removed."))
+			fmt.Println("The lab state file has been preserved. You can:")
+			fmt.Printf("  • Resolve the issue and retry:                    repolab lab teardown %s\n", labName)
+			fmt.Printf("  • Force removal (may leave dangling git entries): repolab lab teardown %s --force\n", labName)
+			return err
+		}
+
 		return err
 	}
 
