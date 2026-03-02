@@ -1,7 +1,37 @@
 # Unit Tests for `internal/lab/lab.go` Core Logic
 
 ## Status
-OPEN
+DONE
+
+## Summary
+
+Added `internal/lab/lab_test.go` with 6 new tests covering `Teardown`, `AddRepo`, and
+`RemoveRepo` core behaviours (the `Create` happy-path and rollback tests already existed
+in `create_test.go`):
+
+- **`TestTeardown_CleanLab_RemovesEverything`** — creates a lab from a repo with a bare
+  remote, pushes the lab branch (so the safety check sees it as clean), then calls
+  `Teardown` without `--force`. Asserts nil error, lab directory gone, source repo back
+  to 1 worktree.
+- **`TestTeardown_DirtyWorktree_ReturnsErrUnsafe`** — creates a lab with remote, pushes
+  the branch, writes an uncommitted file, then calls `Teardown` without `--force`.
+  Asserts `*ErrUnsafeWorktrees` returned and lab directory preserved.
+- **`TestTeardown_Force_RemovesDespiteDirty`** — same dirty setup but `Force: true`.
+  Asserts nil error and lab directory gone.
+- **`TestAddRepo_SingleEnv_AppendsRepo`** — creates a single-repo lab then calls
+  `AddRepo` with a second repo. Asserts state has 2 repos, correct branch name, correct
+  `WorktreePath` prefix, worktree exists on disk, and source repo shows 2 worktrees.
+- **`TestRemoveRepo_Clean_RemovesWorktreeAndBranch`** — creates a two-repo lab then
+  calls `RemoveRepo` (Force). Asserts state has 1 repo, worktree dir gone, source repo
+  back to 1 worktree.
+- **`TestRemoveRepo_Dirty_ReturnsErrUnsafe`** — creates a lab with remote, pushes
+  branch, writes dirty file, calls `RemoveRepo` without force. Asserts
+  `*ErrUnsafeWorktrees` and state unchanged.
+
+A `makeRepoWithRemote` helper was added to `lab_test.go` to set up repos with a bare
+remote and `origin/main` pushed — this is required for safety-check tests because
+`igit.UnmergedCommits` runs `git log origin/main..branch` which errors if origin/main
+doesn't exist. All existing tests continue to pass.
 
 ## Overview
 
