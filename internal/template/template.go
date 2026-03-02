@@ -158,9 +158,13 @@ func findBase(name string, templates []*Template) (*Template, error) {
 }
 
 // ReadAgentsMD returns the rendered AGENTS.md content (as raw bytes, no template rendering).
+// If the child template does not have AGENTS.md and has a Base, the base is consulted.
 func ReadAgentsMD(t *Template) (string, error) {
 	data, err := fs.ReadFile(t.FS, "AGENTS.md")
 	if err != nil {
+		if t.Base != nil {
+			return ReadAgentsMD(t.Base)
+		}
 		return "", fmt.Errorf("reading AGENTS.md: %w", err)
 	}
 	return string(data), nil
@@ -168,10 +172,14 @@ func ReadAgentsMD(t *Template) (string, error) {
 
 // RenderFileToString renders a single template file with the given vars and returns the result
 // as a string. Returns an empty string (no error) if the file does not exist in the template.
+// If the file is not found in the child template and t.Base is set, the base is consulted.
 func RenderFileToString(t *Template, fileName string, vars Vars) (string, error) {
 	src, err := fs.ReadFile(t.FS, fileName)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if t.Base != nil {
+				return RenderFileToString(t.Base, fileName, vars)
+			}
 			return "", nil
 		}
 		return "", fmt.Errorf("reading %s: %w", fileName, err)

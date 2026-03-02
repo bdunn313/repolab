@@ -1,7 +1,15 @@
 # Fix: Template Inheritance Broken in `lab create` and `template preview`
 
 ## Status
-OPEN
+DONE
+
+## Summary
+Fixed template inheritance in three places:
+1. **`cmd/lab/create.go`**: Replaced the manual `for` loop that matched by name with a `FindByName` call, so the `Base` field is always populated before the template is used for rendering or AGENTS.md preview.
+2. **`internal/template/template.go` — `ReadAgentsMD`**: Added a recursive fallback to `t.Base` when the child template does not have `AGENTS.md`, so `template preview` no longer errors on inherited-only files.
+3. **`internal/template/template.go` — `RenderFileToString`**: Applied the same fallback — when the child doesn't have the requested file and `t.Base` is set, the base is consulted. This fixes the AGENTS.md preview inside `lab create` for child templates.
+
+Added five new tests in `internal/template/template_test.go`: `TestReadAgentsMD_FallsBackToBase`, `TestReadAgentsMD_ChildOverridesBase`, `TestRenderFileToString_FallsBackToBase`, `TestRenderFileToString_NoBaseNoFile_ReturnsEmpty`, and `TestRender_InheritedFiles`. All existing tests continue to pass.
 
 ## Overview
 

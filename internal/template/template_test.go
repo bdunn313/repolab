@@ -1103,6 +1103,147 @@ func TestScaffold_ClearsExtendsAndPostInit(t *testing.T) {
 	}
 }
 
+func TestReadAgentsMD_FallsBackToBase(t *testing.T) {
+	// Child template has no AGENTS.md; base has one. ReadAgentsMD must return the base content.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: base\ndescription: base\nworktree_dir: repos\n")},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("base agents content\n")},
+	}
+	base := &Template{Meta: Meta{Name: "base", WorktreeDir: "repos"}, FS: baseFS}
+
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: child\ndescription: child\nworktree_dir: repos\nextends: base\n"),
+		},
+		// No AGENTS.md — should inherit from base
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "base"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	content, err := ReadAgentsMD(child)
+	if err != nil {
+		t.Fatalf("ReadAgentsMD: %v", err)
+	}
+	if content != "base agents content\n" {
+		t.Errorf("expected base AGENTS.md content, got: %q", content)
+	}
+}
+
+func TestReadAgentsMD_ChildOverridesBase(t *testing.T) {
+	// Child has its own AGENTS.md — it must win over the base.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: base\ndescription: base\nworktree_dir: repos\n")},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("base agents\n")},
+	}
+	base := &Template{Meta: Meta{Name: "base", WorktreeDir: "repos"}, FS: baseFS}
+
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: child\ndescription: child\nworktree_dir: repos\nextends: base\n")},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("child agents\n")},
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "base"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	content, err := ReadAgentsMD(child)
+	if err != nil {
+		t.Fatalf("ReadAgentsMD: %v", err)
+	}
+	if content != "child agents\n" {
+		t.Errorf("expected child AGENTS.md content, got: %q", content)
+	}
+}
+
+func TestRenderFileToString_FallsBackToBase(t *testing.T) {
+	// Child template has no AGENTS.md; base has one. RenderFileToString must render the base file.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: base\ndescription: base\nworktree_dir: repos\n")},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("# Lab: {{.LabName}}\n")},
+	}
+	base := &Template{Meta: Meta{Name: "base", WorktreeDir: "repos"}, FS: baseFS}
+
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: child\ndescription: child\nworktree_dir: repos\nextends: base\n")},
+		// No AGENTS.md — should render from base
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "base"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	result, err := RenderFileToString(child, "AGENTS.md", Vars{LabName: "inherit-lab"})
+	if err != nil {
+		t.Fatalf("RenderFileToString: %v", err)
+	}
+	if !strings.Contains(result, "inherit-lab") {
+		t.Errorf("expected base AGENTS.md rendered with LabName, got: %q", result)
+	}
+}
+
+func TestRenderFileToString_NoBaseNoFile_ReturnsEmpty(t *testing.T) {
+	// Template with no base and no matching file must return ("", nil).
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+	}
+	tpl := &Template{Meta: Meta{Name: "test", WorktreeDir: "repos"}, FS: tplFS}
+
+	result, err := RenderFileToString(tpl, "AGENTS.md", Vars{})
+	if err != nil {
+		t.Fatalf("expected no error for missing file with no base, got: %v", err)
+	}
+	if result != "" {
+		t.Errorf("expected empty result, got: %q", result)
+	}
+}
+
+func TestRender_InheritedFiles(t *testing.T) {
+	// Base has SPEC.md; child does not. After rendering, SPEC.md must appear in the output.
+	baseFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: base\ndescription: base\nworktree_dir: repos\n")},
+		"SPEC.md":          &fstest.MapFile{Data: []byte("base spec\n")},
+	}
+	base := &Template{Meta: Meta{Name: "base", WorktreeDir: "repos"}, FS: baseFS}
+
+	childFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte("name: child\ndescription: child\nworktree_dir: repos\nextends: base\n")},
+		"AGENTS.md":        &fstest.MapFile{Data: []byte("child agents\n")},
+	}
+	child := &Template{
+		Meta: Meta{Name: "child", WorktreeDir: "repos", Extends: "base"},
+		FS:   childFS,
+		Base: base,
+	}
+
+	dest := t.TempDir()
+	if err := Render(child, dest, Vars{}); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+
+	// SPEC.md from base must be present
+	data, err := os.ReadFile(filepath.Join(dest, "SPEC.md"))
+	if err != nil {
+		t.Fatalf("expected SPEC.md from base template: %v", err)
+	}
+	if string(data) != "base spec\n" {
+		t.Errorf("expected base spec content, got: %q", data)
+	}
+
+	// AGENTS.md from child must also be present
+	agentsData, err := os.ReadFile(filepath.Join(dest, "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("expected AGENTS.md: %v", err)
+	}
+	if string(agentsData) != "child agents\n" {
+		t.Errorf("expected child agents content, got: %q", agentsData)
+	}
+}
+
 func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
 	// When a lab has multiple repos, all repo names must appear in the REPOS array
 	// of every script that embeds it via {{range}}.

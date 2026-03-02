@@ -104,13 +104,10 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Find selected template
-	var selectedTpl *itemplate.Template
-	for _, t := range templates {
-		if t.Meta.Name == selectedTplName {
-			selectedTpl = t
-			break
-		}
+	// Resolve selected template (populates Base for inherited templates)
+	selectedTpl, err := itemplate.FindByName(selectedTplName, cfg.TemplatesDir)
+	if err != nil {
+		return fmt.Errorf("loading template: %w", err)
 	}
 
 	// Build preview vars from the selected repos (no worktrees yet — preview only)
