@@ -72,6 +72,8 @@ repolab lab teardown my-feature
 |---|---|
 | `repolab template list` | List available templates |
 | `repolab template preview <name>` | Preview a template's AGENTS.md |
+| `repolab template new <name>` | Scaffold a new custom template |
+| `repolab template new --base ab-test <name>` | Scaffold from a specific base template |
 
 ### Config management
 
@@ -89,26 +91,102 @@ Templates are directories containing a `.repolab.tpl.yml` metadata file and any 
 to be rendered into the lab. Files are processed through Go's `text/template` engine with
 these variables:
 
-- `{{.LabName}}` — the lab name
-- `{{.Date}}` — ISO 8601 creation date
-- `{{.Repos}}` — slice of repos, each with `.Name`, `.Path`, `.WorktreePath`, `.Branch`
+| Variable | Description |
+|---|---|
+| `{{.LabName}}` | The lab name |
+| `{{.Date}}` | ISO 8601 creation date |
+| `{{.Repos}}` | Slice of repos (single-env mode), each with `.Name`, `.Path`, `.WorktreePath`, `.Branch` |
+| `{{.Environments}}` | Slice of environments (A/B mode), each with `.Name` and `.Repos` |
 
 ### Built-in templates
 
-- **multi-repo** — the default template; creates an AGENTS.md describing all repos and
-  their worktree locations, plus scratch directories for notes and analysis
+**multi-repo** (default) — creates an AGENTS.md describing all repos and their worktree
+locations, plus scratch directories for notes and analysis. Good for feature work, code
+review, and cross-repo refactoring.
 
-### Custom templates
+**ab-test** — creates two isolated environments (`env-a` and `env-b`) with separate
+worktrees per repo, designed for running competing AI agents against the same codebase.
+Includes:
 
-1. Create a directory anywhere on disk (e.g., `~/.config/repolab/templates/my-template/`)
-2. Add a `.repolab.tpl.yml` file:
-   ```yaml
-   name: my-template
-   description: My custom template
-   worktree_dir: repos
-   ```
-3. Add any other files you want rendered into new labs
+- `scripts/run-agents.sh` — runs the same prompt against both environments in parallel
+  (headless with log capture, or interactive via tmux)
+- `scripts/diff-envs.sh` — unified diff of changes in each environment
+- `scripts/compare-logs.sh` — side-by-side commit history comparison
+- `scripts/compare-tests.sh` — runs a test command in both environments and diffs output
+- `scripts/summarize.ts` — calls the Claude API to produce a structured markdown judgment
+  comparing both environments (requires [Bun](https://bun.sh) and `ANTHROPIC_API_KEY`)
+- `mise.toml` — pre-configured tasks for all of the above
+
+### Creating custom templates
+
+The fastest way to create a custom template:
+
+```bash
+# Scaffold from the default multi-repo template
+repolab template new my-template
+
+# Or scaffold from ab-test
+repolab template new --base ab-test my-template
+```
+
+This copies the base template into your `templates_dir`, opens `.repolab.tpl.yml` in
+`$EDITOR`, and you're ready to customize. If `templates_dir` isn't set, the command
+prompts you to configure it.
+
+To create a template manually:
+
+1. Create a directory (e.g., `~/.config/repolab/templates/my-template/`)
+2. Add a `.repolab.tpl.yml` metadata file (see below)
+3. Add any files you want rendered into new labs
 4. Set `templates_dir` in your config to point to the parent directory
+
+### Template metadata (`.repolab.tpl.yml`)
+
+```yaml
+name: my-template
+description: What this template is for
+worktree_dir: repos              # where repo worktrees are placed (relative to lab dir)
+post_init: scripts/setup.sh      # optional: runs once after lab creation
+extends: multi-repo              # optional: inherit files from another template
+```
+
+All fields:
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | yes | Template identifier |
+| `description` | yes | Human-readable description |
+| `worktree_dir` | yes* | Directory for repo worktrees, relative to lab dir |
+| `post_init` | no | Script to run after lab creation (copied verbatim, not rendered) |
+| `extends` | no | Name of a base template to inherit files from (no chaining) |
+| `environments` | no | List of environments for A/B-style templates (replaces `worktree_dir`) |
+
+*Required unless `environments` is set.
+
+**Template inheritance:** When `extends` is set, files from the base template are rendered
+first, then files from the child template overlay on top. This lets you customize just an
+AGENTS.md or add scripts without duplicating the entire base. Chained inheritance (a base
+that also extends another) is not supported.
+
+**Post-init scripts:** The `post_init` script runs in the lab directory with
+`REPOLAB_LAB_NAME` and `REPOLAB_LAB_DIR` environment variables set. A non-zero exit
+prints a warning but does not fail lab creation.
+
+**Multi-environment templates:** Replace `worktree_dir` with `environments` to create
+multiple isolated worktree sets:
+
+```yaml
+environments:
+  - name: a
+    worktree_dir: env-a/repos
+  - name: b
+    worktree_dir: env-b/repos
+```
+
+In environment mode, use `{{.Environments}}` instead of `{{.Repos}}` in your template
+files. Each environment has `.Name` (string) and `.Repos` (same fields as single-env repos).
+
+See [docs/templates.md](docs/templates.md) for the full template authoring reference.
 
 ## Teardown safety
 
@@ -122,6 +200,57 @@ loss before removing it:
 
 When any of these conditions are detected, the command displays a per-repo warning and prompts
 for confirmation before proceeding. Pass `--force` / `-f` to skip all checks.
+
+If a worktree removal fails, the lab's state file (`.repolab.yml`) is preserved so you can
+investigate and retry.
+
+## Lifecycle hooks
+
+repolab runs hook scripts at key points in the lab lifecycle. Hooks are optional — if no
+script is found, nothing happens.
+
+### Events
+
+| Event | When it fires |
+|---|---|
+| `post-create` | After a lab is created |
+| `pre-teardown` | Before worktrees are removed during teardown |
+| `post-teardown` | After a lab is fully torn down |
+| `post-add-repo` | After a repo is added to an existing lab |
+| `post-remove-repo` | After a repo is removed from an existing lab |
+
+### Hook locations
+
+repolab searches two directories for each event, using the first executable script found:
+
+1. **Lab-local:** `<lab-dir>/.repolab/hooks/<event>`
+2. **Global:** `~/.config/repolab/hooks/<event>`
+
+The script must have its executable bit set (`chmod +x`).
+
+### Environment variables
+
+Every hook receives:
+
+| Variable | Value |
+|---|---|
+| `REPOLAB_LAB_NAME` | Name of the lab |
+| `REPOLAB_LAB_DIR` | Absolute path to the lab directory |
+| `REPOLAB_EVENT` | The event name (e.g., `post-create`) |
+
+### Example
+
+```bash
+# Create a global post-create hook that opens the lab in your editor
+mkdir -p ~/.config/repolab/hooks
+cat > ~/.config/repolab/hooks/post-create << 'EOF'
+#!/bin/sh
+code "$REPOLAB_LAB_DIR"
+EOF
+chmod +x ~/.config/repolab/hooks/post-create
+```
+
+A non-zero exit code prints a warning to stderr but does not fail the primary operation.
 
 ## Configuration
 
@@ -138,7 +267,8 @@ path = "/Users/you/Code/repo-a"
 path = "/Users/you/Code/repo-b"
 ```
 
-Run `repolab init` to configure this interactively.
+Run `repolab init` to configure this interactively, or use `repolab config set` and
+`repolab config repo add` to update individual values.
 
 ## Design
 

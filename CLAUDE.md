@@ -24,9 +24,10 @@ repolab/
 │   ├── git/                — exec-based git worktree operations (no git library)
 │   ├── lab/                — core lifecycle: Create, List, Teardown + .repolab.yml state
 │   ├── template/           — fs.FS-based template discovery and text/template rendering
-│   └── hooks/              — lifecycle hook execution (currently stubbed)
+│   └── hooks/              — lifecycle hook execution (5 events, lab-local + global scripts)
 └── internal/template/templates/
-    └── multi-repo/         — the built-in template, embedded via go:embed
+    ├── multi-repo/         — default template, embedded via go:embed
+    └── ab-test/            — A/B comparison template with agent harness scripts
 ```
 
 ## Key conventions
