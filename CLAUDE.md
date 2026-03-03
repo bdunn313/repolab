@@ -82,17 +82,7 @@ repos:
 | File | Topic |
 |---|---|
 | `specs/completed.md` | Summaries of all completed implementation sessions |
-| `specs/run-agents-multi-repo.md` | Fix `run-agents.sh` to iterate all repos when `--repo` not given |
-| `specs/fix-template-inheritance-in-create.md` | Bug: `lab create` and `template preview` ignore `extends:` — base files never rendered |
 | `specs/fix-add-repo-multi-env.md` | Bug: `add-repo` creates wrong branches/worktrees on A/B labs |
-| `specs/fix-create-rollback.md` | Bug: failed `lab create` leaves orphaned git worktrees in source repos |
-| `specs/fix-teardown-state-on-error.md` | Bug: teardown deletes `.repolab.yml` even when worktree removal fails |
-| `specs/lab-name-validation.md` | UX: validate lab names against git branch rules before creation |
-| `specs/validate-git-repos-on-register.md` | UX: check that registered paths are actual git repos at registration time |
-| `specs/test-lab-core.md` | Tests: unit tests for `internal/lab/lab.go` (Create, Teardown, AddRepo, RemoveRepo) |
-| `specs/fix-hooks-return-signature.md` | Cleanup: `hooks.Run` returns error it never produces; change to void |
-| `specs/template-new-base-flag.md` | Feature: `repolab template new --base <name>` to scaffold from any template |
-| `specs/fix-error-aggregation.md` | Cleanup: use `errors.Join` instead of `fmt.Errorf("%v", []error)` |
 
 ## Build & run
 

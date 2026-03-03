@@ -141,3 +141,106 @@ Summaries of completed implementation sessions.
 - `package.json` — bun project manifest with `@anthropic-ai/sdk ^0.36.0`; `name` rendered via `{{.LabName}}`
 - `mise.toml` — `[tools] bun = "latest"`, `ANTHROPIC_MODEL = "claude-sonnet-4-6"` in `[env]`, `[tasks.summarize]` running `bun run scripts/summarize.ts`
 - 4 tests: script exists, template vars rendered (no raw `{{`), package.json has lab name + SDK dep, mise.toml has summarize task + bun tool + ANTHROPIC_MODEL
+
+---
+
+## Create Rollback (`fix-create-rollback.md`)
+
+**Ask:** Fix `lab create` leaving orphaned git worktrees in source repos when creation fails partway through.
+
+**Done:**
+- `internal/lab/lab.go` — added `worktreeRecord` tracking slice and `cleanupAll` closure to `Create`; on any `AddWorktree` failure, `cleanupAll` removes all previously-created worktrees and branches before deleting the lab directory; applied to both single-env and multi-env loops; rollback errors printed to stderr
+- `internal/lab/create_test.go` — `TestCreate_SingleEnv_WritesStateAndWorktrees` (happy path, verifies state file, branch naming, worktree entries) and `TestCreate_RollsBackWorktreesOnFailure` (one real repo + one non-git dir; asserts no dangling worktrees after error)
+
+---
+
+## Lab Name Validation (`lab-name-validation.md`)
+
+**Ask:** Validate lab names against git branch rules before creation to give clear errors instead of opaque git failures.
+
+**Done:**
+- `internal/git/worktree.go` — added `ValidateLabName(name string) error`: checks non-empty, matches `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`, rejects `..` and `.lock` suffix; table-driven tests in `internal/git/worktree_test.go`
+- `cmd/lab/create.go` — calls `igit.ValidateLabName` in both the CLI-arg and TUI-input paths before any further processing
+
+---
+
+## Hooks Return Signature (`fix-hooks-return-signature.md`)
+
+**Ask:** Change `hooks.Run` from returning an error it never produces to void, making the "hooks never fail the primary operation" contract explicit in the type system.
+
+**Done:**
+- `internal/hooks/hooks.go` — changed `Run` and `exec` to void; renamed `exec` → `execHook` to avoid shadowing the `os/exec` import alias
+- `internal/lab/lab.go` — removed all `_ = hooks.Run(...)` assignments (8 call sites)
+- `internal/hooks/hooks_test.go` — updated tests to call `Run(...)` directly without checking return value; renamed `TestRun_NonZeroExitReturnsNil` → `TestRun_NonZeroExitDoesNotPanic`
+
+---
+
+## Error Aggregation (`fix-error-aggregation.md`)
+
+**Ask:** Replace `fmt.Errorf("%v", errs)` error aggregation in `Teardown` and `RemoveRepo` with `errors.Join` to preserve error types and produce readable output.
+
+**Done:**
+- `internal/lab/lab.go` — replaced both `fmt.Errorf("...: %v", errs)` calls with `fmt.Errorf("...: %w", errors.Join(errs...))`; added `"errors"` import
+
+---
+
+## Validate Git Repos on Register (`validate-git-repos-on-register.md`)
+
+**Ask:** Check that paths registered via `repolab init` and `config repo add` are actual git repositories, with a warn-and-confirm prompt rather than a hard block.
+
+**Done:**
+- `internal/git/worktree.go` — added `IsRepo(path string) bool` using `git rev-parse --git-dir`; handles both regular repos and git worktrees; 3 tests in `worktree_test.go` (valid repo, plain dir, git worktree)
+- `cmd/config/repo/add.go` — replaced `// TODO` with `IsRepo` check and `huh.Confirm` warn-and-confirm prompt
+- `cmd/init.go` — added same `IsRepo` check in the path-validation branch
+
+---
+
+## Teardown State Preservation (`fix-teardown-state-on-error.md`)
+
+**Ask:** Preserve `.repolab.yml` when `lab teardown` fails to remove a worktree, so the user can retry or investigate rather than losing state.
+
+**Done:**
+- `internal/lab/lab.go` — added `ErrTeardownIncomplete` error type; `Teardown` now gates `os.RemoveAll(labDir)` on `len(errs) == 0 || opts.Force`; returns `&ErrTeardownIncomplete{Errs: errs}` on failure, leaving state file intact; `Force: true` preserves best-effort removal
+- `cmd/lab/teardown.go` — detects `*ErrTeardownIncomplete` and renders a targeted retry/force message; updated `--force` flag description
+- `internal/lab/teardown_test.go` — `TestTeardown_PreservesStateOnWorktreeError` (makes `.git/worktrees` unwritable, asserts state file survives) and `TestTeardown_Force_RemovesLabDir` (asserts lab dir removed despite error when `Force: true`)
+
+---
+
+## Template Inheritance in Create (`fix-template-inheritance-in-create.md`)
+
+**Ask:** Fix `lab create` and `template preview` silently dropping inherited files when a template uses `extends:`.
+
+**Done:**
+- `cmd/lab/create.go` — replaced manual name-match loop with `itemplate.FindByName` call so `Base` field is populated before rendering
+- `internal/template/template.go` — `ReadAgentsMD` falls back to `t.Base` when child has no `AGENTS.md`; `RenderFileToString` applies same fallback
+- 5 new tests in `template_test.go`: `TestReadAgentsMD_FallsBackToBase`, `TestReadAgentsMD_ChildOverridesBase`, `TestRenderFileToString_FallsBackToBase`, `TestRenderFileToString_NoBaseNoFile_ReturnsEmpty`, `TestRender_InheritedFiles`
+
+---
+
+## Template New `--base` Flag (`template-new-base-flag.md`)
+
+**Ask:** Add `--base <name>` flag to `repolab template new` so users can scaffold from any template (e.g. `ab-test`), not just `multi-repo`.
+
+**Done:**
+- `cmd/template/new.go` — added `--base` string flag (default `"multi-repo"`) with `init()` registration; passes resolved template to `itemplate.FindByName`; updated `Short`/`Long` descriptions
+- `internal/template/template.go` — `Scaffold` now starts from `base.Meta` and overrides only `Name` and `Description`; explicitly clears `Extends` and `PostInit` so scaffolded template is standalone
+- 2 new tests: `TestScaffold_FromAbTest_PreservesEnvironments` and `TestScaffold_ClearsExtendsAndPostInit`
+
+---
+
+## Lab Core Unit Tests (`test-lab-core.md`)
+
+**Ask:** Add unit tests for `internal/lab/lab.go` core functions (`Teardown`, `AddRepo`, `RemoveRepo`) which had zero direct coverage.
+
+**Done:**
+- `internal/lab/lab_test.go` — 6 tests: `TestTeardown_CleanLab_RemovesEverything`, `TestTeardown_DirtyWorktree_ReturnsErrUnsafe`, `TestTeardown_Force_RemovesDespiteDirty`, `TestAddRepo_SingleEnv_AppendsRepo`, `TestRemoveRepo_Clean_RemovesWorktreeAndBranch`, `TestRemoveRepo_Dirty_ReturnsErrUnsafe`
+- Added `makeRepoWithRemote` helper (bare remote + `origin/main` pushed) required for safety-check tests that call `git log origin/main..branch`
+
+---
+
+## A/B Test Run-Agents Multi-Repo (`run-agents-multi-repo.md`)
+
+**Ask:** Fix `scripts/run-agents.sh` in the `ab-test` template to iterate all repos when `--repo` is not given, instead of defaulting to the first repo only.
+
+**Done:**
+- `internal/template/templates/ab-test/scripts/run-agents.sh` — headless mode now iterates all repos in `REPOS` sequentially within each env's background subshell; `--repo` flag still targets a single repo; tmux mode unchanged (defaults to first repo with explanatory comment); removed early single-directory existence validation; per-repo directory check now inside loop with `warning:` + `continue` on missing dirs; `ENV_A_DIR`/`ENV_B_DIR` replaced by local vars inside `run_tmux()`
