@@ -32,3 +32,33 @@ run = """
 [tasks.all-complexity]
 description = "Print line counts across all repos (requires cloc)"
 run = "cloc repos/ --by-file --csv | tee analysis/all-complexity.csv"
+
+# ---------------------------------------------------------------------------
+# Static analysis tasks — language-agnostic, produce structured artifacts
+# for AI consumption. Require only bash, grep, awk, sed, git.
+# Optional: cloc (for LOC breakdowns), tree (for directory structure).
+# ---------------------------------------------------------------------------
+
+[tasks.overview]
+description = "Per-repo structure overview (tree, file counts, LOC by language)"
+run = "scripts/overview.sh"
+
+[tasks.cross-deps]
+description = "Cross-repo dependency graph from manifests (JSON)"
+run = "scripts/cross-deps.sh"
+
+[tasks.hotspots]
+description = "Hotspot analysis: change frequency × complexity (CSV)"
+run = "scripts/hotspots.sh"
+
+[tasks.coupling]
+description = "Temporal coupling: files that change together across repos (CSV)"
+run = "scripts/coupling.sh"
+
+[tasks.cross-refs]
+description = "Cross-repo references via grep (CSV)"
+run = "scripts/cross-refs.sh"
+
+[tasks.static-analysis]
+description = "Run all static analysis tasks"
+depends = ["overview", "cross-deps", "hotspots", "coupling", "cross-refs"]

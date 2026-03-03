@@ -40,6 +40,26 @@ without polluting the main branches.
 This lab includes a `mise.toml` with pre-configured analysis tasks. Run `mise tasks` to see
 all available tasks.
 
+**Static analysis** (language-agnostic, run across all repos — start here):
+
+```bash
+mise run static-analysis   # run all 5 static analysis tasks at once
+```
+
+Or run individually:
+
+```bash
+mise run overview      # per-repo structure, file counts, LOC → analysis/repo-overview.txt
+mise run cross-deps    # cross-repo dependency graph from manifests → analysis/cross-repo-deps.json
+mise run hotspots      # change frequency × LOC hotspot ranking → analysis/hotspots.csv
+mise run coupling      # temporal coupling (files that co-change) → analysis/coupling.csv
+mise run cross-refs    # grep-based cross-repo references → analysis/cross-repo-refs.csv
+```
+
+These produce structured artifacts in `analysis/` designed for single-read consumption.
+Read them before exploring the code — they front-load the mechanical discovery work
+(repo structure, dependency graphs, hotspots, coupling) so you can focus on synthesis and insight.
+
 **Cross-repo tasks** (run against all repos at once):
 
 ```bash
@@ -55,5 +75,7 @@ mise run complexity REPO=repo-a       # cloc → analysis/repo-a-complexity.csv
 mise run maat-revisions REPO=repo-a   # code-maat hotspots → analysis/repo-a-revisions.csv
 ```
 
-**Prerequisites:** `cloc` (`brew install cloc`), `leiningen` (`brew install leiningen`) for
-code-maat tasks. See [Your Code as a Crime Scene](https://pragprog.com/titles/atcrime2/your-code-as-a-crime-scene-second-edition/) for analysis techniques.
+**Prerequisites:** Static analysis tasks require only `bash`, `grep`, `awk`, `sed`, `git` (standard tools).
+Optional: `cloc` (`brew install cloc`) for LOC breakdowns in overview and hotspots (falls back to `wc -l`).
+`leiningen` (`brew install leiningen`) only needed for per-repo code-maat tasks.
+See [Your Code as a Crime Scene](https://pragprog.com/titles/atcrime2/your-code-as-a-crime-scene-second-edition/) for analysis techniques.
