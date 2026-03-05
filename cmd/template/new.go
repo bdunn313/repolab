@@ -78,10 +78,11 @@ func runNew(cmd *cobra.Command, args []string) error {
 	destDir := filepath.Join(cfg.TemplatesDir, name)
 
 	// Find the base template (default: multi-repo, overridden by --base flag).
-	base, err := itemplate.FindByName(newBaseFlag, cfg.TemplatesDir)
+	base, warnings, err := itemplate.FindByName(newBaseFlag, cfg.TemplatesDir)
 	if err != nil {
 		return fmt.Errorf("finding base template %q: %w", newBaseFlag, err)
 	}
+	itemplate.PrintWarnings(warnings)
 
 	description := fmt.Sprintf("Custom template based on %s", base.Meta.Name)
 

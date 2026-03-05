@@ -517,7 +517,7 @@ func TestFindByName_ResolvesInheritance(t *testing.T) {
 		t.Fatalf("writing meta: %v", err)
 	}
 
-	tpl, err := FindByName("my-child", userDir)
+	tpl, _, err := FindByName("my-child", userDir)
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -560,14 +560,14 @@ func TestFindByName_RejectsChainedInheritance(t *testing.T) {
 		t.Fatalf("writing grandchild meta: %v", err)
 	}
 
-	_, err := FindByName("grandchild-tpl", userDir)
+	_, _, err := FindByName("grandchild-tpl", userDir)
 	if err == nil {
 		t.Error("expected error for chained inheritance, got nil")
 	}
 }
 
 func TestList_ReturnsEmbeddedTemplates(t *testing.T) {
-	templates, err := List("")
+	templates, _, err := List("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func TestRender_EnvironmentVarsRendered(t *testing.T) {
 }
 
 func TestList_ReturnsAbTestTemplate(t *testing.T) {
-	templates, err := List("")
+	templates, _, err := List("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -701,7 +701,7 @@ func TestList_ReturnsAbTestTemplate(t *testing.T) {
 }
 
 func TestAbTestTemplate_ScriptsAreExecutable(t *testing.T) {
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -728,7 +728,7 @@ func TestAbTestTemplate_ScriptsAreExecutable(t *testing.T) {
 }
 
 func TestAbTestTemplate_RunAgentsRendersLabName(t *testing.T) {
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -787,7 +787,7 @@ func abTestVars(labName, repo string) Vars {
 
 func TestAbTestTemplate_ComparisonScriptsExist(t *testing.T) {
 	// All three comparison scripts must be rendered into scripts/.
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -806,7 +806,7 @@ func TestAbTestTemplate_ComparisonScriptsExist(t *testing.T) {
 
 func TestAbTestTemplate_DiffEnvsRendersLabName(t *testing.T) {
 	// diff-envs.sh is a rendered template file; LAB_NAME and REPOS must be substituted.
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -831,7 +831,7 @@ func TestAbTestTemplate_DiffEnvsRendersLabName(t *testing.T) {
 
 func TestAbTestTemplate_CompareLogsRendersLabName(t *testing.T) {
 	// compare-logs.sh uses {{.LabName}} and REPOS — all template syntax must be rendered.
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -859,7 +859,7 @@ func TestAbTestTemplate_CompareLogsRendersLabName(t *testing.T) {
 
 func TestAbTestTemplate_CompareTestsRendersLabName(t *testing.T) {
 	// compare-tests.sh uses {{.LabName}} and REPOS — all template syntax must be rendered.
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -888,7 +888,7 @@ func TestAbTestTemplate_CompareTestsRendersLabName(t *testing.T) {
 func TestScaffold_FromAbTest_PreservesEnvironments(t *testing.T) {
 	// Scaffold a new template using the embedded ab-test as base.
 	// The resulting .repolab.tpl.yml must contain both environments (a and b).
-	abTest, err := FindByName("ab-test", "")
+	abTest, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName ab-test: %v", err)
 	}
@@ -1107,7 +1107,7 @@ func TestList_UserOverridesEmbedded(t *testing.T) {
 		t.Fatalf("writing meta: %v", err)
 	}
 
-	templates, err := List(userDir)
+	templates, _, err := List(userDir)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -1142,7 +1142,7 @@ func TestList_UserTemplatesAppearFirst(t *testing.T) {
 		t.Fatalf("writing meta: %v", err)
 	}
 
-	templates, err := List(userDir)
+	templates, _, err := List(userDir)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -1184,7 +1184,7 @@ func TestFindByName_PrefersUserOverEmbedded(t *testing.T) {
 		t.Fatalf("writing AGENTS.md: %v", err)
 	}
 
-	tpl, err := FindByName("multi-repo", userDir)
+	tpl, _, err := FindByName("multi-repo", userDir)
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -1196,10 +1196,141 @@ func TestFindByName_PrefersUserOverEmbedded(t *testing.T) {
 	}
 }
 
+func TestList_MalformedUserTemplate_SkippedWithWarning(t *testing.T) {
+	// One valid + one malformed user template. The valid one must still be returned
+	// and the malformed one reported as a warning.
+	userDir := t.TempDir()
+
+	// Valid template
+	validDir := filepath.Join(userDir, "good-tpl")
+	if err := os.MkdirAll(validDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(validDir, ".repolab.tpl.yml"),
+		[]byte("name: good-tpl\ndescription: valid\nworktree_dir: repos\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Malformed template (invalid YAML)
+	badDir := filepath.Join(userDir, "bad-tpl")
+	if err := os.MkdirAll(badDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badDir, ".repolab.tpl.yml"),
+		[]byte("{unclosed: [bracket"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	templates, warnings, err := List(userDir)
+	if err != nil {
+		t.Fatalf("List should not fail, got: %v", err)
+	}
+
+	// Valid template must be present
+	found := false
+	for _, tpl := range templates {
+		if tpl.Meta.Name == "good-tpl" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("expected good-tpl to be in the template list")
+	}
+
+	// Warning must report the malformed template
+	if len(warnings) == 0 {
+		t.Fatal("expected at least one warning for the malformed template")
+	}
+	foundWarning := false
+	for _, w := range warnings {
+		if w.TemplateName == "bad-tpl" {
+			foundWarning = true
+		}
+	}
+	if !foundWarning {
+		t.Errorf("expected warning for bad-tpl, got warnings: %v", warnings)
+	}
+}
+
+func TestList_AllInvalidUserTemplates_ReturnsEmptyWithWarnings(t *testing.T) {
+	// All user templates are invalid. List should return embedded templates
+	// plus warnings — not an error.
+	userDir := t.TempDir()
+
+	// Missing meta file
+	noMetaDir := filepath.Join(userDir, "no-meta")
+	if err := os.MkdirAll(noMetaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Invalid YAML
+	badYamlDir := filepath.Join(userDir, "bad-yaml")
+	if err := os.MkdirAll(badYamlDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badYamlDir, ".repolab.tpl.yml"),
+		[]byte(":::"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	templates, warnings, err := List(userDir)
+	if err != nil {
+		t.Fatalf("List should not fail, got: %v", err)
+	}
+
+	// Embedded templates must still be present
+	if len(templates) == 0 {
+		t.Error("expected at least embedded templates to be returned")
+	}
+
+	// Two warnings expected (one per broken template)
+	if len(warnings) != 2 {
+		t.Errorf("expected 2 warnings, got %d: %v", len(warnings), warnings)
+	}
+}
+
+func TestList_MalformedUserTemplate_EmbeddedStillListed(t *testing.T) {
+	// A broken user template must not prevent embedded templates from loading.
+	userDir := t.TempDir()
+
+	badDir := filepath.Join(userDir, "broken")
+	if err := os.MkdirAll(badDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Missing required fields
+	if err := os.WriteFile(filepath.Join(badDir, ".repolab.tpl.yml"),
+		[]byte("name: broken\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	templates, warnings, err := List(userDir)
+	if err != nil {
+		t.Fatalf("List should not fail, got: %v", err)
+	}
+
+	// multi-repo embedded template must be present
+	found := false
+	for _, tpl := range templates {
+		if tpl.Meta.Name == "multi-repo" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("expected embedded multi-repo template to still be listed")
+	}
+
+	if len(warnings) != 1 {
+		t.Errorf("expected 1 warning for broken template, got %d: %v", len(warnings), warnings)
+	}
+	if warnings[0].TemplateName != "broken" {
+		t.Errorf("expected warning for 'broken', got: %s", warnings[0].TemplateName)
+	}
+}
+
 func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
 	// When a lab has multiple repos, all repo names must appear in the REPOS array
 	// of every script that embeds it via {{range}}.
-	tpl, err := FindByName("ab-test", "")
+	tpl, _, err := FindByName("ab-test", "")
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}

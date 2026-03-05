@@ -22,10 +22,11 @@ func runList(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	templates, err := itemplate.List(cfg.TemplatesDir)
+	templates, warnings, err := itemplate.List(cfg.TemplatesDir)
 	if err != nil {
 		return err
 	}
+	itemplate.PrintWarnings(warnings)
 
 	if len(templates) == 0 {
 		fmt.Println("No templates found.")

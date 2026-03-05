@@ -20,6 +20,26 @@ import (
 const metaFileName = ".repolab.tpl.yml"
 const embeddedRoot = "templates"
 
+// Warning describes a non-fatal issue encountered during template discovery,
+// such as a malformed user template that was skipped.
+type Warning struct {
+	// TemplateName is the directory name of the problematic template.
+	TemplateName string
+	// Err is the underlying error that caused the template to be skipped.
+	Err error
+}
+
+func (w Warning) Error() string {
+	return fmt.Sprintf("skipping template %q: %s", w.TemplateName, w.Err)
+}
+
+// PrintWarnings writes any template discovery warnings to stderr.
+func PrintWarnings(warnings []Warning) {
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w.Error())
+	}
+}
+
 // EnvSpec describes one environment in a multi-environment (A/B) template.
 // When a template declares Environments, a worktree is created for each repo
 // in each environment, placed under that environment's WorktreeDir.
@@ -90,19 +110,20 @@ func NewVars(labName string, repos []RepoVar) Vars {
 	}
 }
 
-// List returns all available templates. User templates appear first and override
-// embedded templates with the same name.
-func List(userTemplatesDir string) ([]*Template, error) {
+// List returns all available templates and any warnings from skipped user templates.
+// User templates appear first and override embedded templates with the same name.
+func List(userTemplatesDir string) ([]*Template, []Warning, error) {
 	embedded, err := listEmbedded()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var user []*Template
+	var warnings []Warning
 	if userTemplatesDir != "" {
-		user, err = listUserDir(userTemplatesDir)
+		user, warnings, err = listUserDir(userTemplatesDir)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
@@ -121,7 +142,7 @@ func List(userTemplatesDir string) ([]*Template, error) {
 			result = append(result, t)
 		}
 	}
-	return result, nil
+	return result, warnings, nil
 }
 
 // EmbeddedNames returns the set of names of all embedded (built-in) templates.
@@ -137,26 +158,27 @@ func EmbeddedNames() (map[string]bool, error) {
 	return names, nil
 }
 
-// FindByName returns the template with the given name, with inheritance resolved.
+// FindByName returns the template with the given name, with inheritance resolved,
+// along with any warnings from skipped user templates.
 // If the template declares Extends, the base template is looked up and attached as Base.
 // Chained inheritance (base also extending another template) is not supported.
-func FindByName(name, userTemplatesDir string) (*Template, error) {
-	templates, err := List(userTemplatesDir)
+func FindByName(name, userTemplatesDir string) (*Template, []Warning, error) {
+	templates, warnings, err := List(userTemplatesDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	t, err := findInList(name, templates)
 	if err != nil {
-		return nil, err
+		return nil, warnings, err
 	}
 	if t.Meta.Extends != "" {
 		base, err := findBase(t.Meta.Extends, templates)
 		if err != nil {
-			return nil, fmt.Errorf("resolving base template for %q: %w", name, err)
+			return nil, warnings, fmt.Errorf("resolving base template for %q: %w", name, err)
 		}
 		t.Base = base
 	}
-	return t, nil
+	return t, warnings, nil
 }
 
 func findInList(name string, templates []*Template) (*Template, error) {
@@ -370,16 +392,19 @@ func listEmbedded() ([]*Template, error) {
 }
 
 // listUserDir discovers templates from a directory on disk.
-func listUserDir(dir string) ([]*Template, error) {
+// Malformed templates are skipped and reported as warnings rather than
+// aborting the entire discovery.
+func listUserDir(dir string) ([]*Template, []Warning, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, err
+		return nil, nil, err
 	}
 
 	var result []*Template
+	var warnings []Warning
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -388,11 +413,12 @@ func listUserDir(dir string) ([]*Template, error) {
 		sub := os.DirFS(tplDir)
 		meta, err := readMeta(sub)
 		if err != nil {
-			return nil, fmt.Errorf("user template %s: %w", e.Name(), err)
+			warnings = append(warnings, Warning{TemplateName: e.Name(), Err: err})
+			continue
 		}
 		result = append(result, &Template{Meta: meta, FS: sub, Dir: tplDir})
 	}
-	return result, nil
+	return result, warnings, nil
 }
 
 func readMeta(tplFS fs.FS) (Meta, error) {

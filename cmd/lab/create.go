@@ -141,10 +141,11 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	if templateFlag != "" {
 		selectedTplName = templateFlag
 	} else {
-		templates, err := itemplate.List(cfg.TemplatesDir)
+		templates, tplWarnings, err := itemplate.List(cfg.TemplatesDir)
 		if err != nil {
 			return fmt.Errorf("loading templates: %w", err)
 		}
+		itemplate.PrintWarnings(tplWarnings)
 		if len(templates) == 0 {
 			return fmt.Errorf("no templates found")
 		}
@@ -169,7 +170,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	}
 
 	// Resolve selected template (populates Base for inherited templates)
-	selectedTpl, err := itemplate.FindByName(selectedTplName, cfg.TemplatesDir)
+	selectedTpl, _, err := itemplate.FindByName(selectedTplName, cfg.TemplatesDir)
 	if err != nil {
 		return fmt.Errorf("loading template: %w", err)
 	}

@@ -26,10 +26,11 @@ func runPreview(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	tpl, err := itemplate.FindByName(tplName, cfg.TemplatesDir)
+	tpl, warnings, err := itemplate.FindByName(tplName, cfg.TemplatesDir)
 	if err != nil {
 		return err
 	}
+	itemplate.PrintWarnings(warnings)
 
 	content, err := itemplate.ReadAgentsMD(tpl)
 	if err != nil {
