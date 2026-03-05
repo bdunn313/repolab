@@ -1,6 +1,15 @@
 # Simplify Templates
 
-**Status:** Proposed
+**Status:** Implemented
+
+## Summary
+
+Simplified both templates to thin, structural-facts-only AGENTS.md files (~17 lines each).
+Removed `mise.toml` from both templates, `summarize.ts` and `package.json` from ab-test,
+and `setup.sh` from both. The template engine now auto-sets executable permissions on `.sh`
+files, eliminating the need for `post_init` setup scripts. All shell scripts are retained.
+Tests updated: removed tests for deleted files, added `TestRender_ShellScriptsAreExecutable`
+and `TestAbTestTemplate_ScriptsAreExecutable`.
 
 ## Motivation
 

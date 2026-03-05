@@ -1,6 +1,5 @@
 name: ab-test
 description: "A/B comparison lab — two isolated worktrees per repo for side-by-side experiments"
-post_init: "scripts/setup.sh"
 environments:
   - name: a
     worktree_dir: "env-a/repos"

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 	"time"
 
@@ -307,7 +308,13 @@ func renderFiles(t *Template, destDir string, vars Vars) error {
 			return fmt.Errorf("parsing template %s: %w", path, err)
 		}
 
-		f, err := os.Create(destPath)
+		// Shell scripts get executable permissions
+		perm := os.FileMode(0o644)
+		if strings.HasSuffix(d.Name(), ".sh") {
+			perm = 0o755
+		}
+
+		f, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 		if err != nil {
 			return fmt.Errorf("creating %s: %w", destPath, err)
 		}

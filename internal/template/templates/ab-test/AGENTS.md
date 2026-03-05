@@ -2,27 +2,17 @@
 
 Created: {{.Date}}
 
-## Purpose
-
-This lab contains two isolated environments (A and B) for side-by-side comparison.
-Each repo is checked out into both environments on separate branches, so you can
-make independent changes and compare results without interference.
-
 ## Environments
 {{range .Environments}}
-### Environment {{.Name}}
+### {{.Name}}
 {{range .Repos}}
-- **{{.Name}}**
-  - Worktree: `{{.WorktreePath}}`
-  - Branch: `{{.Branch}}`
+- **{{.Name}}**: `{{.WorktreePath}}` (branch: `{{.Branch}}`)
 {{end}}{{end}}
-## Workflow
 
-1. Make changes in `env-a/repos/<repo>` for approach A
-2. Make changes in `env-b/repos/<repo>` for approach B
-3. Compare results across environments
-4. Merge the winning approach back to your main branch
+## Structure
 
-## Scratch Space
+- `env-a/repos/`, `env-b/repos/` — isolated worktrees per environment
+- `scratch/` — shared notes, outputs, diffs
+- `scripts/` — comparison and harness scripts (run `ls scripts/` to see available tools)
 
-Use `scratch/` for notes, benchmarks, or outputs that span both environments.
+Do not modify files outside this lab directory unless explicitly asked.
