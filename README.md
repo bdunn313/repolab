@@ -146,7 +146,6 @@ To create a template manually:
 name: my-template
 description: What this template is for
 worktree_dir: repos              # where repo worktrees are placed (relative to lab dir)
-post_init: scripts/setup.sh      # optional: runs once after lab creation
 extends: multi-repo              # optional: inherit files from another template
 ```
 
@@ -157,7 +156,6 @@ All fields:
 | `name` | yes | Template identifier |
 | `description` | yes | Human-readable description |
 | `worktree_dir` | yes* | Directory for repo worktrees, relative to lab dir |
-| `post_init` | no | Script to run after lab creation (copied verbatim, not rendered) |
 | `extends` | no | Name of a base template to inherit files from (no chaining) |
 | `environments` | no | List of environments for A/B-style templates (replaces `worktree_dir`) |
 
@@ -168,9 +166,8 @@ first, then files from the child template overlay on top. This lets you customiz
 AGENTS.md or add scripts without duplicating the entire base. Chained inheritance (a base
 that also extends another) is not supported.
 
-**Post-init scripts:** The `post_init` script runs in the lab directory with
-`REPOLAB_LAB_NAME` and `REPOLAB_LAB_DIR` environment variables set. A non-zero exit
-prints a warning but does not fail lab creation.
+Templates no longer support `post_init`. Keep setup scripts in your template and run them
+manually after `repolab lab create` once you've reviewed the generated files.
 
 **Multi-environment templates:** Replace `worktree_dir` with `environments` to create
 multiple isolated worktree sets:
@@ -203,54 +200,6 @@ for confirmation before proceeding. Pass `--force` / `-f` to skip all checks.
 
 If a worktree removal fails, the lab's state file (`.repolab.yml`) is preserved so you can
 investigate and retry.
-
-## Lifecycle hooks
-
-repolab runs hook scripts at key points in the lab lifecycle. Hooks are optional — if no
-script is found, nothing happens.
-
-### Events
-
-| Event | When it fires |
-|---|---|
-| `post-create` | After a lab is created |
-| `pre-teardown` | Before worktrees are removed during teardown |
-| `post-teardown` | After a lab is fully torn down |
-| `post-add-repo` | After a repo is added to an existing lab |
-| `post-remove-repo` | After a repo is removed from an existing lab |
-
-### Hook locations
-
-repolab searches two directories for each event, using the first executable script found:
-
-1. **Lab-local:** `<lab-dir>/.repolab/hooks/<event>`
-2. **Global:** `~/.config/repolab/hooks/<event>`
-
-The script must have its executable bit set (`chmod +x`).
-
-### Environment variables
-
-Every hook receives:
-
-| Variable | Value |
-|---|---|
-| `REPOLAB_LAB_NAME` | Name of the lab |
-| `REPOLAB_LAB_DIR` | Absolute path to the lab directory |
-| `REPOLAB_EVENT` | The event name (e.g., `post-create`) |
-
-### Example
-
-```bash
-# Create a global post-create hook that opens the lab in your editor
-mkdir -p ~/.config/repolab/hooks
-cat > ~/.config/repolab/hooks/post-create << 'EOF'
-#!/bin/sh
-code "$REPOLAB_LAB_DIR"
-EOF
-chmod +x ~/.config/repolab/hooks/post-create
-```
-
-A non-zero exit code prints a warning to stderr but does not fail the primary operation.
 
 ## Configuration
 

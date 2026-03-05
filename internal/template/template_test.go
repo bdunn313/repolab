@@ -292,19 +292,20 @@ func TestScaffold_FailsIfDestExists(t *testing.T) {
 	}
 }
 
-func TestReadMeta_PostInit(t *testing.T) {
+func TestReadMeta_PostInitRejected(t *testing.T) {
 	tplFS := fstest.MapFS{
 		".repolab.tpl.yml": &fstest.MapFile{
 			Data: []byte("name: my-tpl\ndescription: test\nworktree_dir: repos\npost_init: scripts/setup.sh\n"),
 		},
 	}
-	meta, err := readMeta(tplFS)
+	_, err := readMeta(tplFS)
 	if err != nil {
-		t.Fatal(err)
+		if !strings.Contains(err.Error(), "`post_init` is no longer supported; run setup scripts manually after lab creation") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		return
 	}
-	if meta.PostInit != "scripts/setup.sh" {
-		t.Errorf("PostInit: got %q, want scripts/setup.sh", meta.PostInit)
-	}
+	t.Fatal("expected readMeta to reject post_init")
 }
 
 func TestReadMeta_PostInit_OmittedWhenEmpty(t *testing.T) {
@@ -323,63 +324,9 @@ func TestReadMeta_PostInit_OmittedWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestRender_PostInitFileIsExecutable(t *testing.T) {
-	tplFS := fstest.MapFS{
-		".repolab.tpl.yml": &fstest.MapFile{
-			Data: []byte("name: test\ndescription: t\nworktree_dir: repos\npost_init: scripts/setup.sh\n"),
-		},
-		"scripts/setup.sh": &fstest.MapFile{Data: []byte("#!/bin/sh\necho hello\n")},
-	}
-	tpl := &Template{
-		Meta: Meta{Name: "test", WorktreeDir: "repos", PostInit: "scripts/setup.sh"},
-		FS:   tplFS,
-	}
-	dest := t.TempDir()
-	if err := Render(tpl, dest, Vars{}); err != nil {
-		t.Fatalf("Render: %v", err)
-	}
-
-	info, err := os.Stat(filepath.Join(dest, "scripts", "setup.sh"))
-	if err != nil {
-		t.Fatalf("expected scripts/setup.sh to be created: %v", err)
-	}
-	// Verify the file has executable bits set (owner execute at minimum).
-	if info.Mode()&0o100 == 0 {
-		t.Errorf("expected scripts/setup.sh to be executable, mode: %v", info.Mode())
-	}
-}
-
-func TestRender_PostInitFileNotRenderedAsTemplate(t *testing.T) {
-	// Shell scripts may contain characters that look like Go template syntax.
-	// The post_init script must be copied verbatim, not rendered through text/template.
-	shellScript := "#!/bin/sh\necho ${HOME}\n# ${VAR} is shell, not template syntax\n"
-	tplFS := fstest.MapFS{
-		".repolab.tpl.yml": &fstest.MapFile{
-			Data: []byte("name: test\ndescription: t\nworktree_dir: repos\npost_init: setup.sh\n"),
-		},
-		"setup.sh": &fstest.MapFile{Data: []byte(shellScript)},
-	}
-	tpl := &Template{
-		Meta: Meta{Name: "test", WorktreeDir: "repos", PostInit: "setup.sh"},
-		FS:   tplFS,
-	}
-	dest := t.TempDir()
-	if err := Render(tpl, dest, Vars{}); err != nil {
-		t.Fatalf("Render: %v", err)
-	}
-
-	data, err := os.ReadFile(filepath.Join(dest, "setup.sh"))
-	if err != nil {
-		t.Fatalf("reading setup.sh: %v", err)
-	}
-	if string(data) != shellScript {
-		t.Errorf("expected verbatim copy of script, got:\n%s", data)
-	}
-}
-
 func TestRender_ShellScriptsAreExecutable(t *testing.T) {
 	tplFS := fstest.MapFS{
-		".repolab.tpl.yml":  &fstest.MapFile{Data: validMetaYAML},
+		".repolab.tpl.yml":   &fstest.MapFile{Data: validMetaYAML},
 		"scripts/analyze.sh": &fstest.MapFile{Data: []byte("#!/bin/sh\necho hello\n")},
 		"README.md":          &fstest.MapFile{Data: []byte("# readme\n")},
 	}

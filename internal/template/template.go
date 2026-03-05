@@ -33,9 +33,7 @@ type Meta struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	WorktreeDir string `yaml:"worktree_dir"`
-	// PostInit is an optional path (relative to the template dir) to a script that
-	// runs once in the lab directory immediately after the lab is created. The script
-	// is copied verbatim (not rendered through text/template) with executable permissions.
+	// PostInit is retained only to detect legacy templates and emit a migration error.
 	PostInit string `yaml:"post_init,omitempty"`
 	// Extends is the name of a template to inherit from. Files from the base template
 	// are rendered first; files in this template overlay (overwrite) the base files.
@@ -245,8 +243,8 @@ func CopyTo(t *Template, destDir string) error {
 //
 // The scaffolded template starts from the base's full Meta (preserving fields
 // like Environments and WorktreeDir) and overrides only Name and Description.
-// Extends and PostInit are cleared: the new template is standalone and has no
-// post_init script of its own.
+// Extends and PostInit are cleared: the new template is standalone and omits
+// unsupported legacy post_init metadata.
 func Scaffold(base *Template, destDir, name, description string) error {
 	if _, err := os.Stat(destDir); err == nil {
 		return fmt.Errorf("destination already exists: %s", destDir)
@@ -259,7 +257,7 @@ func Scaffold(base *Template, destDir, name, description string) error {
 	meta.Name = name
 	meta.Description = description
 	meta.Extends = ""  // new template is standalone, not inheriting
-	meta.PostInit = "" // post_init is template-specific; caller adds their own
+	meta.PostInit = "" // post_init is unsupported; keep scaffolded metadata clean
 	data, err := marshalMeta(meta)
 	if err != nil {
 		_ = os.RemoveAll(destDir)
@@ -318,12 +316,6 @@ func renderFiles(t *Template, destDir string, vars Vars) error {
 		// If .gitkeep, just create an empty file (don't render template syntax)
 		if d.Name() == ".gitkeep" {
 			return os.WriteFile(destPath, []byte{}, 0o644)
-		}
-
-		// If this is the post_init script, copy it verbatim with executable permissions
-		// so that shell syntax is not misinterpreted by text/template.
-		if t.Meta.PostInit != "" && path == t.Meta.PostInit {
-			return os.WriteFile(destPath, src, 0o755)
 		}
 
 		// Render through text/template
@@ -411,6 +403,9 @@ func readMeta(tplFS fs.FS) (Meta, error) {
 	var m Meta
 	if err := yaml.Unmarshal(data, &m); err != nil {
 		return Meta{}, fmt.Errorf("parsing %s: %w", metaFileName, err)
+	}
+	if strings.TrimSpace(m.PostInit) != "" {
+		return Meta{}, fmt.Errorf("`post_init` is no longer supported; run setup scripts manually after lab creation")
 	}
 	return m, nil
 }

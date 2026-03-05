@@ -40,7 +40,6 @@ Every file except `.repolab.tpl.yml` and `.gitkeep` files is processed through G
 name: my-template
 description: What this template is for
 worktree_dir: repos
-post_init: scripts/setup.sh
 extends: multi-repo
 ```
 
@@ -51,7 +50,6 @@ extends: multi-repo
 | `name` | string | yes | — | Template identifier, used with `lab create` and `template preview` |
 | `description` | string | yes | — | Human-readable description shown in `template list` |
 | `worktree_dir` | string | yes* | — | Directory for repo worktrees, relative to lab root |
-| `post_init` | string | no | — | Script to run after lab creation |
 | `extends` | string | no | — | Name of a base template to inherit from |
 | `environments` | list | no | — | Multi-environment configuration (replaces `worktree_dir`) |
 
@@ -150,29 +148,15 @@ Limitations:
 - Chained inheritance is not supported (a base cannot also extend another template)
 - Both the child and base must be discoverable (embedded or in `templates_dir`)
 
-## Post-init scripts
+## Manual setup scripts
 
-The `post_init` field specifies a script to run once after lab creation:
+Templates do not support `post_init`. If your template includes setup scripts, they are
+generated like any other file and are not run automatically.
 
-```yaml
-post_init: scripts/setup.sh
-```
+Recommended workflow after `repolab lab create`:
 
-The script is:
-
-- **Copied verbatim** — not processed through `text/template`
-- Written with executable permissions (`0755`)
-- Run in the lab directory as the working directory
-
-Environment variables available to the script:
-
-| Variable | Value |
-|---|---|
-| `REPOLAB_LAB_NAME` | Name of the lab |
-| `REPOLAB_LAB_DIR` | Absolute path to the lab directory |
-
-A non-zero exit code prints a warning but does not fail lab creation. Use post-init for
-tasks like making other scripts executable, installing dependencies, or initializing tools.
+1. Review generated scripts in the new lab directory
+2. Run the scripts you want explicitly
 
 ## Multi-environment templates
 

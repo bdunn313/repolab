@@ -7,22 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	osexec "os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
-	"github.com/bdunn313/repolab/internal/hooks"
 	itemplate "github.com/bdunn313/repolab/internal/template"
 )
 
 // CreateOptions holds everything needed to create a lab.
 type CreateOptions struct {
-	Name         string
-	LabsDir      string
-	Template     *itemplate.Template
-	RepoPaths    []string // absolute paths to repos
+	Name      string
+	LabsDir   string
+	Template  *itemplate.Template
+	RepoPaths []string // absolute paths to repos
 }
 
 // Create sets up a new lab: renders the template, creates worktrees, writes state.
@@ -149,32 +147,7 @@ func Create(opts CreateOptions) (string, error) {
 		return "", fmt.Errorf("writing lab state: %w", err)
 	}
 
-	if opts.Template.Meta.PostInit != "" {
-		if err := runPostInit(opts.Template.Meta.PostInit, labDir, opts.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: post_init script %q failed: %v\n", opts.Template.Meta.PostInit, err)
-		}
-	}
-
-	hooks.Run(hooks.EventPostCreate, labDir)
-
 	return labDir, nil
-}
-
-// runPostInit executes the post_init script that was copied into the lab directory
-// during template rendering. The script runs with labDir as its working directory
-// and receives REPOLAB_LAB_NAME and REPOLAB_LAB_DIR as environment variables.
-// A non-zero exit is surfaced as an error but does not abort lab creation.
-func runPostInit(scriptRelPath, labDir, labName string) error {
-	scriptPath := filepath.Join(labDir, scriptRelPath)
-	cmd := osexec.Command(scriptPath)
-	cmd.Dir = labDir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(),
-		"REPOLAB_LAB_NAME="+labName,
-		"REPOLAB_LAB_DIR="+labDir,
-	)
-	return cmd.Run()
 }
 
 // ListEntry is a summary of a discovered lab.
@@ -274,8 +247,6 @@ func Teardown(opts TeardownOptions) error {
 		return fmt.Errorf("reading lab state for %q: %w", opts.Name, err)
 	}
 
-	hooks.Run(hooks.EventPreTeardown, labDir)
-
 	if !opts.Force {
 		statuses, err := CheckTeardownSafety(labDir, state.Repos)
 		if err != nil {
@@ -311,8 +282,6 @@ func Teardown(opts TeardownOptions) error {
 	if err := os.RemoveAll(labDir); err != nil {
 		errs = append(errs, fmt.Errorf("removing lab directory: %w", err))
 	}
-
-	hooks.Run(hooks.EventPostTeardown, labDir)
 
 	if len(errs) > 0 {
 		return fmt.Errorf("teardown encountered errors: %w", errors.Join(errs...))
@@ -399,7 +368,6 @@ func AddRepo(opts AddRepoOptions) error {
 		return fmt.Errorf("writing lab state: %w", err)
 	}
 
-	hooks.Run(hooks.EventPostAddRepo, opts.LabDir)
 	return nil
 }
 
@@ -482,6 +450,5 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 		return fmt.Errorf("writing lab state: %w", err)
 	}
 
-	hooks.Run(hooks.EventPostRemoveRepo, opts.LabDir)
 	return nil
 }

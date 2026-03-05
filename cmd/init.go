@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	igit "github.com/bdunn313/repolab/internal/git"
 	"github.com/bdunn313/repolab/internal/config"
+	igit "github.com/bdunn313/repolab/internal/git"
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 )
@@ -26,7 +26,8 @@ func runInit(cmd *cobra.Command, args []string) error {
 	labsDir := cfg.LabsDir
 	templatesDir := cfg.TemplatesDir
 
-	fmt.Println("Welcome to repolab! Let's set things up.\n")
+	fmt.Println("Welcome to repolab! Let's set things up.")
+	fmt.Println()
 
 	err = huh.NewForm(
 		huh.NewGroup(

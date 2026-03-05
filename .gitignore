@@ -11,6 +11,7 @@
 /vendor/
 go.work
 go.work.sum
+.gocache/
 
 # Built binary
 /repolab
@@ -25,3 +26,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Development artifacts
+logs/
