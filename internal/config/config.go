@@ -127,6 +127,67 @@ func RemoveRepo(path string) error {
 	return Save(cfg)
 }
 
+// RepoDisplayName returns the short display name for a repo path.
+// This is the basename with any trailing ".git" stripped (for bare repos).
+func RepoDisplayName(repoPath string) string {
+	return strings.TrimSuffix(filepath.Base(repoPath), ".git")
+}
+
+// ResolveRepoNames maps comma-separated short repo names to their absolute
+// paths from the registered repo list. It returns an error if any name is
+// unknown, if no names are provided, or if multiple registered repos share
+// the same display name (ambiguous).
+func ResolveRepoNames(reposFlag string, cfgRepos []RepoEntry) ([]string, error) {
+	// Build lookup: display name -> list of paths (to detect collisions)
+	byName := make(map[string][]string, len(cfgRepos))
+	for _, r := range cfgRepos {
+		name := RepoDisplayName(r.Path)
+		byName[name] = append(byName[name], r.Path)
+	}
+
+	// Check for collisions among all registered repos
+	var collisions []string
+	for name, paths := range byName {
+		if len(paths) > 1 {
+			collisions = append(collisions, fmt.Sprintf("  %s:\n    %s", name, strings.Join(paths, "\n    ")))
+		}
+	}
+	if len(collisions) > 0 {
+		return nil, fmt.Errorf("ambiguous repo names — multiple repos share the same name:\n%s\nRename or relocate repos so each has a unique directory name",
+			strings.Join(collisions, "\n"))
+	}
+
+	names := strings.Split(reposFlag, ",")
+	var paths []string
+	var unknown []string
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if entries, ok := byName[name]; ok {
+			paths = append(paths, entries[0])
+		} else {
+			unknown = append(unknown, name)
+		}
+	}
+
+	if len(unknown) > 0 {
+		available := make([]string, 0, len(byName))
+		for name := range byName {
+			available = append(available, name)
+		}
+		return nil, fmt.Errorf("unknown repo(s): %s\navailable repos: %s",
+			strings.Join(unknown, ", "), strings.Join(available, ", "))
+	}
+
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no repos specified — provide at least one repo name")
+	}
+
+	return paths, nil
+}
+
 func expandHome(path string) string {
 	if path == "" {
 		return path

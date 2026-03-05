@@ -3,7 +3,6 @@ package lab
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
@@ -29,44 +28,9 @@ func init() {
 
 // resolveRepos matches the comma-separated repo names from --repos against the
 // configured repos, returning their absolute paths. It returns an error if any
-// name is unknown or if the resolved list is empty.
+// name is unknown, the resolved list is empty, or repo names are ambiguous.
 func resolveRepos(reposFlag string, cfgRepos []config.RepoEntry) ([]string, error) {
-	// Build lookup: basename -> absolute path
-	lookup := make(map[string]string, len(cfgRepos))
-	for _, r := range cfgRepos {
-		name := igit.RepoName(r.Path)
-		lookup[name] = r.Path
-	}
-
-	names := strings.Split(reposFlag, ",")
-	var paths []string
-	var unknown []string
-	for _, raw := range names {
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			continue
-		}
-		if p, ok := lookup[name]; ok {
-			paths = append(paths, p)
-		} else {
-			unknown = append(unknown, name)
-		}
-	}
-
-	if len(unknown) > 0 {
-		available := make([]string, 0, len(lookup))
-		for name := range lookup {
-			available = append(available, name)
-		}
-		return nil, fmt.Errorf("unknown repo(s): %s\navailable repos: %s",
-			strings.Join(unknown, ", "), strings.Join(available, ", "))
-	}
-
-	if len(paths) == 0 {
-		return nil, fmt.Errorf("no repos specified — provide at least one repo name")
-	}
-
-	return paths, nil
+	return config.ResolveRepoNames(reposFlag, cfgRepos)
 }
 
 func runCreate(cmd *cobra.Command, args []string) error {

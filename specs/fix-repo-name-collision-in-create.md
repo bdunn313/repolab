@@ -1,6 +1,6 @@
 # Fix Repo Name Collision in `lab create --repos`
 
-**Status:** Proposed (March 5, 2026)
+**Status:** Complete (March 5, 2026)
 **Priority:** P1
 **Source:** `docs/reviews/2026-03-05/findings.md` (Finding #6)
 
@@ -49,4 +49,11 @@
 1. No silent overwrite of same-name repos in `--repos` resolution.
 2. Ambiguity produces actionable error output.
 3. Existing unique-name setups continue to work.
+
+## Implementation Summary
+
+- Added `RepoDisplayName` and `ResolveRepoNames` to `internal/config/config.go`
+- `ResolveRepoNames` builds a name→paths map and detects collisions before any lookup, returning an actionable error listing all colliding names and their full paths
+- Simplified `cmd/lab/create.go:resolveRepos` to delegate to `config.ResolveRepoNames`
+- Added 7 tests in `internal/config/resolve_test.go`: unique names, duplicate basename, duplicate detected even when not requested, unknown name, empty input, whitespace handling, and display name
 
