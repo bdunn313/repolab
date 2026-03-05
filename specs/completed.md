@@ -4,6 +4,77 @@ Summaries of completed implementation sessions.
 
 ---
 
+## Safety Hardening: Paths + Transaction Recovery (`safety-hardening-paths-and-transactions.md`)
+
+**Ask:** Harden path safety and make repo mutation flows recoverable after partial failures.
+
+**Done:**
+- Added `internal/pathutil.SafeJoin` + relative-path validation and wired it through create/add/remove/teardown path joins.
+- Added template/state semantic validation (`validateTemplateMeta`, `validateState`) and state validation on read.
+- Refactored `AddRepo` to track created worktrees and rollback on failure or state-write error.
+- Refactored `RemoveRepo` to persist successful removals incrementally and return `ErrRemoveRepoIncomplete` on partial failure.
+- Added coverage in `internal/lab/*_test.go` and `internal/template/*_test.go` for path rejection and transactional behavior.
+
+---
+
+## Template-Only Execution Model (`template-only-no-auto-exec.md`)
+
+**Ask:** Remove automatic script execution (`hooks`, `post_init`) and require manual script runs.
+
+**Done:**
+- Removed lifecycle hook execution from lab lifecycle paths.
+- Removed automatic create-time `post_init` execution from lab creation.
+- Updated template loading to reject non-empty `post_init` with explicit migration guidance.
+- Updated docs/tests to reflect manual script execution and no hook runtime behavior.
+
+---
+
+## Fix `add-repo` for Multi-Environment Labs (`fix-add-repo-multi-env.md`)
+
+**Ask:** Make `lab add-repo` correctly handle A/B/multi-env labs.
+
+**Done:**
+- Added `Environments []string` to lab state and populated it at create time.
+- Updated `AddRepo` to create one worktree per environment using env-aware branch naming.
+- Added/updated tests for state round-trip and multi-env add-repo behavior.
+
+---
+
+## Simplify Built-In Templates (`simplify-templates.md`)
+
+**Ask:** Reduce built-in template bloat and keep templates focused on structural context.
+
+**Done:**
+- Simplified AGENTS content to concise structural guidance.
+- Removed bundled `mise.toml` files and heavyweight optional artifacts from base templates.
+- Kept core shell-script tooling and ensured rendered `.sh` files receive executable permissions.
+- Updated template tests to match simplified template outputs and executable behavior.
+
+---
+
+## Language-Agnostic Analysis Tooling (`static-analysis-improvements.md`)
+
+**Ask:** Replace language-specific analysis scripts with language-agnostic multi-repo tooling.
+
+**Done:**
+- Replaced Go-specific analysis scripts with generic git/history/metrics scripts (`overview`, `cross-deps`, `hotspots`, `coupling`, `cross-refs`).
+- Added cross-ecosystem dependency/reference extraction for common manifest formats.
+- Kept outputs under `analysis/` with optional integrations (for example `cloc`) and sensible fallbacks.
+
+---
+
+## Template Overrides + Default Templates Dir (`template-overrides.md`)
+
+**Ask:** Support practical user overrides of built-in templates and make template dir setup first-class.
+
+**Done:**
+- Set default `templates_dir` to the config location.
+- Updated template listing/resolution so user templates override built-ins by name.
+- Added templates directory setup to init flow.
+- Updated list/render/lookup behavior and tests for override precedence.
+
+---
+
 ## Unit Testing (`testing-unit.md`)
 
 **Ask:** Add unit tests for the data persistence layer, template rendering engine, and pure git utility functions — highest-ROI targets with no external dependencies.
