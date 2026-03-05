@@ -73,6 +73,20 @@ func minimalTemplate() *itemplate.Template {
 	}
 }
 
+// multiEnvTemplate returns a template with two environments (a, b) for use in tests.
+func multiEnvTemplate() *itemplate.Template {
+	return &itemplate.Template{
+		Meta: itemplate.Meta{
+			Name: "test-ab",
+			Environments: []itemplate.EnvSpec{
+				{Name: "a", WorktreeDir: "env-a/repos"},
+				{Name: "b", WorktreeDir: "env-b/repos"},
+			},
+		},
+		FS: fstest.MapFS{},
+	}
+}
+
 // TestCreate_SingleEnv_WritesStateAndWorktrees verifies that Create produces a valid
 // state file and registers worktrees in each source repo.
 func TestCreate_SingleEnv_WritesStateAndWorktrees(t *testing.T) {

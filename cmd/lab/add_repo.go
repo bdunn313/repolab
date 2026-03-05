@@ -3,6 +3,7 @@ package lab
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/bdunn313/repolab/internal/config"
 	ilab "github.com/bdunn313/repolab/internal/lab"
@@ -86,6 +87,10 @@ func runAddRepo(cmd *cobra.Command, args []string) error {
 
 	style := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
 	fmt.Println(style.Render("\nRepos added successfully!"))
+	if len(state.Environments) > 0 {
+		fmt.Printf("\nNote: This is a multi-environment lab. A worktree was created in each environment (%s).\n",
+			strings.Join(state.Environments, ", "))
+	}
 	fmt.Printf("\nNote: AGENTS.md reflects the repo set at lab creation time and was not updated.\n")
 	fmt.Printf("Run 'repolab lab repos %s' to see the current live state.\n", labName)
 	return nil

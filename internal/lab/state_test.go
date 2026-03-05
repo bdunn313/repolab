@@ -133,6 +133,67 @@ func TestWriteReadState_SingleEnvHasNoEnvironmentField(t *testing.T) {
 	}
 }
 
+func TestWriteReadState_EnvironmentsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	want := &State{
+		Name:         "ab-lab",
+		CreatedAt:    time.Now().UTC().Truncate(time.Second),
+		Template:     "ab-test",
+		Environments: []string{"a", "b"},
+		Repos: []RepoState{
+			{
+				Name:         "repo-a",
+				Path:         "/code/repo-a",
+				WorktreePath: "env-a/repos/repo-a",
+				Branch:       "repolab/ab-lab/a/repo-a",
+				Environment:  "a",
+			},
+			{
+				Name:         "repo-a",
+				Path:         "/code/repo-a",
+				WorktreePath: "env-b/repos/repo-a",
+				Branch:       "repolab/ab-lab/b/repo-a",
+				Environment:  "b",
+			},
+		},
+	}
+
+	if err := WriteState(dir, want); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(got.Environments) != 2 {
+		t.Fatalf("Environments len: got %d, want 2", len(got.Environments))
+	}
+	if got.Environments[0] != "a" || got.Environments[1] != "b" {
+		t.Errorf("Environments: got %v, want [a b]", got.Environments)
+	}
+}
+
+func TestWriteReadState_SingleEnvOmitsEnvironments(t *testing.T) {
+	dir := t.TempDir()
+	state := &State{
+		Name:     "simple-lab",
+		Template: "multi-repo",
+		Repos: []RepoState{
+			{Name: "r", Path: "/r", WorktreePath: "repos/r", Branch: "repolab/simple-lab/r"},
+		},
+	}
+	if err := WriteState(dir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(got.Environments) != 0 {
+		t.Errorf("expected empty Environments for single-env lab, got %v", got.Environments)
+	}
+}
+
 func TestWriteReadState_EmptyRepos(t *testing.T) {
 	dir := t.TempDir()
 	want := &State{

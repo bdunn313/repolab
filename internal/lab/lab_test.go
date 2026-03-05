@@ -229,6 +229,88 @@ func TestAddRepo_SingleEnv_AppendsRepo(t *testing.T) {
 	}
 }
 
+// TestAddRepo_MultiEnv_CreatesWorktreePerEnv verifies that AddRepo creates one worktree
+// per environment with correct branch names and environment fields when the lab has
+// Environments set in state.
+func TestAddRepo_MultiEnv_CreatesWorktreePerEnv(t *testing.T) {
+	repoA := initGitRepo(t)
+	repoB := initGitRepo(t)
+	labsDir := t.TempDir()
+
+	labDir, err := Create(CreateOptions{
+		Name:      "ab-add",
+		LabsDir:   labsDir,
+		Template:  multiEnvTemplate(),
+		RepoPaths: []string{repoA},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// Verify initial state has environments and 2 repo entries (1 repo × 2 envs).
+	state, err := ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(state.Environments) != 2 {
+		t.Fatalf("expected 2 environments, got %d", len(state.Environments))
+	}
+	if len(state.Repos) != 2 {
+		t.Fatalf("expected 2 repo entries (1 repo × 2 envs), got %d", len(state.Repos))
+	}
+
+	// Add a second repo.
+	if err := AddRepo(AddRepoOptions{
+		LabDir:   labDir,
+		RepoPath: repoB,
+	}); err != nil {
+		t.Fatalf("AddRepo: %v", err)
+	}
+
+	state, err = ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState after AddRepo: %v", err)
+	}
+
+	// Should now have 4 entries: 2 repos × 2 envs.
+	if len(state.Repos) != 4 {
+		t.Fatalf("expected 4 repo entries (2 repos × 2 envs), got %d", len(state.Repos))
+	}
+
+	repoBName := filepath.Base(repoB)
+
+	// Check that each environment has a correct entry for repoB.
+	for _, envName := range []string{"a", "b"} {
+		var found *RepoState
+		for i := range state.Repos {
+			if state.Repos[i].Path == repoB && state.Repos[i].Environment == envName {
+				found = &state.Repos[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("repoB entry for env %q not found in state", envName)
+		}
+
+		wantBranch := "repolab/ab-add/" + envName + "/" + repoBName
+		if found.Branch != wantBranch {
+			t.Errorf("env %s: Branch got %q, want %q", envName, found.Branch, wantBranch)
+		}
+
+		// Worktree must exist on disk.
+		worktreeAbs := filepath.Join(labDir, found.WorktreePath)
+		if _, err := os.Stat(worktreeAbs); err != nil {
+			t.Errorf("env %s: worktree should exist at %s: %v", envName, worktreeAbs, err)
+		}
+	}
+
+	// repoB should have 3 worktree entries: main + env-a + env-b.
+	if count := worktreeCount(t, repoB); count != 3 {
+		t.Errorf("expected 3 worktrees in repoB after AddRepo, got %d\n%s",
+			count, worktreeListOutput(t, repoB))
+	}
+}
+
 // TestRemoveRepo_Clean_RemovesWorktreeAndBranch verifies that RemoveRepo removes the
 // repo from state, deletes its worktree directory, and leaves the source repo's main
 // worktree intact.

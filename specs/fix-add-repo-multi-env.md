@@ -1,7 +1,14 @@
 # Fix: `add-repo` Broken for Multi-Environment (A/B) Labs
 
 ## Status
-OPEN
+DONE
+
+### Summary
+Added `Environments []string` to `State`, populated it during `Create` for multi-env
+templates, and rewrote `AddRepo` to detect multi-env mode and create one worktree per
+environment with correct `EnvBranchName` branches. The cmd output now notes when worktrees
+were created across multiple environments. Three new tests cover state round-trip, single-env
+omission, and the full multi-env AddRepo flow.
 
 ## Overview
 

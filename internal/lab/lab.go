@@ -129,13 +129,20 @@ func Create(opts CreateOptions) (string, error) {
 		return "", fmt.Errorf("rendering template: %w", err)
 	}
 
+	// Collect environment names if multi-env.
+	var envNames []string
+	for _, env := range opts.Template.Meta.Environments {
+		envNames = append(envNames, env.Name)
+	}
+
 	// Write state file
 	state := &State{
-		Name:        opts.Name,
-		CreatedAt:   time.Now(),
-		Template:    opts.Template.Meta.Name,
-		WorktreeDir: opts.Template.Meta.WorktreeDir,
-		Repos:       repoStates,
+		Name:         opts.Name,
+		CreatedAt:    time.Now(),
+		Template:     opts.Template.Meta.Name,
+		WorktreeDir:  opts.Template.Meta.WorktreeDir,
+		Environments: envNames,
+		Repos:        repoStates,
 	}
 	if err := WriteState(labDir, state); err != nil {
 		cleanupAll()
@@ -325,41 +332,68 @@ type AddRepoOptions struct {
 }
 
 // AddRepo creates a new worktree for repoPath inside an existing lab and updates state.
+// For multi-environment labs, it creates one worktree per environment.
 func AddRepo(opts AddRepoOptions) error {
 	state, err := ReadState(opts.LabDir)
 	if err != nil {
 		return fmt.Errorf("reading lab state: %w", err)
 	}
 
-	// Derive worktree dir: prefer persisted value, then infer from existing repos.
-	worktreeDir := state.WorktreeDir
-	if worktreeDir == "" && len(state.Repos) > 0 {
-		worktreeDir = filepath.Dir(state.Repos[0].WorktreePath)
-	}
-	if worktreeDir == "" {
-		worktreeDir = "repos"
-	}
-
 	name := igit.RepoName(opts.RepoPath)
-	worktreeRelPath := filepath.Join(worktreeDir, name)
-	worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
-	branch := igit.BranchName(state.Name, name)
 
-	// Ensure parent directory exists.
-	if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
-		return fmt.Errorf("creating worktree parent dir: %w", err)
+	if len(state.Environments) > 0 {
+		// Multi-environment mode: one worktree per environment.
+		for _, envName := range state.Environments {
+			envWorktreeDir := inferEnvWorktreeDir(state.Repos, envName)
+			worktreeRelPath := filepath.Join(envWorktreeDir, name)
+			worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
+			branch := igit.EnvBranchName(state.Name, envName, name)
+
+			if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
+				return fmt.Errorf("creating worktree parent dir: %w", err)
+			}
+
+			if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
+				return fmt.Errorf("creating worktree for %s in env %s: %w", name, envName, err)
+			}
+
+			state.Repos = append(state.Repos, RepoState{
+				Name:         name,
+				Path:         opts.RepoPath,
+				WorktreePath: worktreeRelPath,
+				Branch:       branch,
+				Environment:  envName,
+			})
+		}
+	} else {
+		// Single-environment mode.
+		worktreeDir := state.WorktreeDir
+		if worktreeDir == "" && len(state.Repos) > 0 {
+			worktreeDir = filepath.Dir(state.Repos[0].WorktreePath)
+		}
+		if worktreeDir == "" {
+			worktreeDir = "repos"
+		}
+
+		worktreeRelPath := filepath.Join(worktreeDir, name)
+		worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
+		branch := igit.BranchName(state.Name, name)
+
+		if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
+			return fmt.Errorf("creating worktree parent dir: %w", err)
+		}
+
+		if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
+			return fmt.Errorf("creating worktree for %s: %w", name, err)
+		}
+
+		state.Repos = append(state.Repos, RepoState{
+			Name:         name,
+			Path:         opts.RepoPath,
+			WorktreePath: worktreeRelPath,
+			Branch:       branch,
+		})
 	}
-
-	if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
-		return fmt.Errorf("creating worktree for %s: %w", name, err)
-	}
-
-	state.Repos = append(state.Repos, RepoState{
-		Name:         name,
-		Path:         opts.RepoPath,
-		WorktreePath: worktreeRelPath,
-		Branch:       branch,
-	})
 
 	if err := WriteState(opts.LabDir, state); err != nil {
 		return fmt.Errorf("writing lab state: %w", err)
@@ -367,6 +401,18 @@ func AddRepo(opts AddRepoOptions) error {
 
 	hooks.Run(hooks.EventPostAddRepo, opts.LabDir)
 	return nil
+}
+
+// inferEnvWorktreeDir finds the worktree directory for a given environment by
+// looking at existing repos in that environment.
+func inferEnvWorktreeDir(repos []RepoState, envName string) string {
+	for _, r := range repos {
+		if r.Environment == envName {
+			return filepath.Dir(r.WorktreePath)
+		}
+	}
+	// Fallback: use env name + repos (e.g. "env-a/repos").
+	return filepath.Join(envName, "repos")
 }
 
 // RemoveRepoOptions holds parameters for removing repos from an existing lab.
