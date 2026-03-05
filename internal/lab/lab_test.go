@@ -426,3 +426,184 @@ func TestRemoveRepo_Dirty_ReturnsErrUnsafe(t *testing.T) {
 		t.Errorf("state should be unchanged after blocked RemoveRepo, expected 1 repo, got %d", len(state.Repos))
 	}
 }
+
+func TestAddRepo_MultiEnv_RollsBackOnSecondEnvFailure(t *testing.T) {
+	repoA := initGitRepo(t)
+	repoB := initGitRepo(t)
+	labsDir := t.TempDir()
+
+	labDir, err := Create(CreateOptions{
+		Name:      "ab-add-rollback",
+		LabsDir:   labsDir,
+		Template:  multiEnvTemplate(),
+		RepoPaths: []string{repoA},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	state, err := ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	state.Environments = []string{"a", "../bad-env"}
+	for i := range state.Repos {
+		if state.Repos[i].Environment == "b" {
+			state.Repos[i].Environment = "../bad-env"
+		}
+	}
+	if err := WriteState(labDir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	err = AddRepo(AddRepoOptions{
+		LabDir:   labDir,
+		RepoPath: repoB,
+	})
+	if err == nil {
+		t.Fatal("expected AddRepo to fail in second environment")
+	}
+
+	if count := worktreeCount(t, repoB); count != 1 {
+		t.Fatalf("expected repoB worktrees to be rolled back to HEAD only, got %d\n%s",
+			count, worktreeListOutput(t, repoB))
+	}
+
+	state, err = ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState after AddRepo failure: %v", err)
+	}
+	for _, repo := range state.Repos {
+		if repo.Path == repoB {
+			t.Fatalf("repoB should not be present in state after rollback, got %+v", repo)
+		}
+	}
+}
+
+func TestRemoveRepo_PartialFailure_ReturnsRecoverableAndPersistsState(t *testing.T) {
+	repoA := initGitRepo(t)
+	repoB := initGitRepo(t)
+	labsDir := t.TempDir()
+
+	labDir, err := Create(CreateOptions{
+		Name:      "remove-partial",
+		LabsDir:   labsDir,
+		Template:  minimalTemplate(),
+		RepoPaths: []string{repoA, repoB},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	state, err := ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	repoBName := filepath.Base(repoB)
+	for i := range state.Repos {
+		if state.Repos[i].Path == repoB {
+			state.Repos[i].Branch = "repolab/nonexistent/" + repoBName
+		}
+	}
+	if err := WriteState(labDir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	err = RemoveRepo(RemoveRepoOptions{
+		LabDir:    labDir,
+		RepoNames: []string{repoBName},
+		Force:     true,
+	})
+	var incomplete *ErrRemoveRepoIncomplete
+	if !errors.As(err, &incomplete) {
+		t.Fatalf("expected *ErrRemoveRepoIncomplete, got: %v (%T)", err, err)
+	}
+
+	state, err = ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState after RemoveRepo: %v", err)
+	}
+	if len(state.Repos) != 1 {
+		t.Fatalf("expected one repo remaining after partial failure, got %d", len(state.Repos))
+	}
+	if state.Repos[0].Path != repoA {
+		t.Fatalf("expected repoA to remain, got %s", state.Repos[0].Path)
+	}
+	if count := worktreeCount(t, repoB); count != 1 {
+		t.Fatalf("expected repoB worktree removed even on branch-delete failure, got %d", count)
+	}
+}
+
+func TestRemoveRepo_InvalidStatePath_FailsBeforeMutation(t *testing.T) {
+	repo := initGitRepo(t)
+	labsDir := t.TempDir()
+
+	labDir, err := Create(CreateOptions{
+		Name:      "remove-invalid-path",
+		LabsDir:   labsDir,
+		Template:  minimalTemplate(),
+		RepoPaths: []string{repo},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	state, err := ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	state.Repos[0].WorktreePath = "../escape"
+	if err := WriteState(labDir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	err = RemoveRepo(RemoveRepoOptions{
+		LabDir:    labDir,
+		RepoNames: []string{state.Repos[0].Name},
+		Force:     true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "validating lab state") {
+		t.Fatalf("expected state validation error, got: %v", err)
+	}
+
+	if count := worktreeCount(t, repo); count != 2 {
+		t.Fatalf("expected no mutation when state path is invalid, got %d", count)
+	}
+}
+
+func TestAddRepo_InvalidStatePath_FailsBeforeMutation(t *testing.T) {
+	repoA := initGitRepo(t)
+	repoB := initGitRepo(t)
+	labsDir := t.TempDir()
+
+	labDir, err := Create(CreateOptions{
+		Name:      "add-invalid-path",
+		LabsDir:   labsDir,
+		Template:  minimalTemplate(),
+		RepoPaths: []string{repoA},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	state, err := ReadState(labDir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	state.WorktreeDir = "../escape"
+	if err := WriteState(labDir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	err = AddRepo(AddRepoOptions{
+		LabDir:   labDir,
+		RepoPath: repoB,
+	})
+	if err == nil || !strings.Contains(err.Error(), "validating lab state") {
+		t.Fatalf("expected state validation error, got: %v", err)
+	}
+
+	if count := worktreeCount(t, repoB); count != 1 {
+		t.Fatalf("expected no worktree mutations for repoB on invalid state path, got %d", count)
+	}
+}

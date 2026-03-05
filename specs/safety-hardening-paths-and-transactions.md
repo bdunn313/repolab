@@ -1,6 +1,6 @@
 # Safety Hardening: Path Containment and Transactional Repo Mutations
 
-**Status:** Proposed
+**Status:** Implemented (March 5, 2026)
 **Priority:** P0
 **Source:** `docs/reviews/2026-03-05/findings.md` (Findings #2 and #3)
 
@@ -118,4 +118,3 @@ After this spec:
 2. Handle repo basename collisions in `--repos`.
 3. Make user-template loading resilient to single-template parse failure.
 4. Normalize repo paths in `repolab init`.
-

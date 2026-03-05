@@ -12,8 +12,25 @@ import (
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
+	"github.com/bdunn313/repolab/internal/pathutil"
 	itemplate "github.com/bdunn313/repolab/internal/template"
 )
+
+type worktreeRecord struct {
+	repoPath, worktreePath, branch string
+}
+
+func rollbackWorktrees(records []worktreeRecord) {
+	for i := len(records) - 1; i >= 0; i-- {
+		w := records[i]
+		if err := igit.RemoveWorktree(w.repoPath, w.worktreePath); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: rollback: removing worktree %s: %v\n", w.worktreePath, err)
+		}
+		if err := igit.DeleteBranch(w.repoPath, w.branch); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: rollback: deleting branch %s: %v\n", w.branch, err)
+		}
+	}
+}
 
 // CreateOptions holds everything needed to create a lab.
 type CreateOptions struct {
@@ -36,20 +53,10 @@ func Create(opts CreateOptions) (string, error) {
 	}
 
 	// Track successfully-created worktrees so they can be rolled back on failure.
-	type worktreeRecord struct {
-		repoPath, worktreePath, branch string
-	}
 	var created []worktreeRecord
 
 	cleanupAll := func() {
-		for _, w := range created {
-			if err := igit.RemoveWorktree(w.repoPath, w.worktreePath); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: rollback: removing worktree %s: %v\n", w.worktreePath, err)
-			}
-			if err := igit.DeleteBranch(w.repoPath, w.branch); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: rollback: deleting branch %s: %v\n", w.branch, err)
-			}
-		}
+		rollbackWorktrees(created)
 		_ = os.RemoveAll(labDir)
 	}
 
@@ -64,8 +71,12 @@ func Create(opts CreateOptions) (string, error) {
 			var envRepoVars []itemplate.RepoVar
 			for _, repoPath := range opts.RepoPaths {
 				name := igit.RepoName(repoPath)
-				worktreeRelPath := filepath.Join(env.WorktreeDir, name)
-				worktreeAbsPath := filepath.Join(labDir, worktreeRelPath)
+				worktreeRelPath := filepath.Clean(filepath.Join(env.WorktreeDir, name))
+				worktreeAbsPath, err := pathutil.SafeJoin(labDir, worktreeRelPath)
+				if err != nil {
+					cleanupAll()
+					return "", fmt.Errorf("invalid worktree path for %s in env %s: %w", name, env.Name, err)
+				}
 				branch := igit.EnvBranchName(opts.Name, env.Name, name)
 
 				envRepoVars = append(envRepoVars, itemplate.RepoVar{
@@ -94,8 +105,12 @@ func Create(opts CreateOptions) (string, error) {
 		// Single-environment mode: one worktree per repo under WorktreeDir.
 		for _, repoPath := range opts.RepoPaths {
 			name := igit.RepoName(repoPath)
-			worktreeRelPath := filepath.Join(opts.Template.Meta.WorktreeDir, name)
-			worktreeAbsPath := filepath.Join(labDir, worktreeRelPath)
+			worktreeRelPath := filepath.Clean(filepath.Join(opts.Template.Meta.WorktreeDir, name))
+			worktreeAbsPath, err := pathutil.SafeJoin(labDir, worktreeRelPath)
+			if err != nil {
+				cleanupAll()
+				return "", fmt.Errorf("invalid worktree path for %s: %w", name, err)
+			}
 			branch := igit.BranchName(opts.Name, name)
 
 			repoVars = append(repoVars, itemplate.RepoVar{
@@ -216,13 +231,31 @@ func (e *ErrTeardownIncomplete) Unwrap() []error {
 	return e.Errs
 }
 
+// ErrRemoveRepoIncomplete is returned when RemoveRepo partially succeeds but
+// one or more target repos fail to be fully removed. Successful removals are
+// persisted to state incrementally.
+type ErrRemoveRepoIncomplete struct {
+	Errs []error
+}
+
+func (e *ErrRemoveRepoIncomplete) Error() string {
+	return fmt.Sprintf("remove-repo incomplete; state persisted for successful removals: %s", errors.Join(e.Errs...))
+}
+
+func (e *ErrRemoveRepoIncomplete) Unwrap() []error {
+	return e.Errs
+}
+
 // CheckTeardownSafety inspects each repo's worktree for uncommitted work,
 // unpublished branches, unmerged commits, and out-of-date state.
 // It returns one WorktreeStatus per repo; callers can test IsClean() on each.
 func CheckTeardownSafety(labDir string, repos []RepoState) ([]igit.WorktreeStatus, error) {
 	var statuses []igit.WorktreeStatus
 	for _, repo := range repos {
-		worktreeAbsPath := filepath.Join(labDir, repo.WorktreePath)
+		worktreeAbsPath, err := pathutil.SafeJoin(labDir, repo.WorktreePath)
+		if err != nil {
+			return nil, fmt.Errorf("invalid worktree path for %s: %w", repo.Name, err)
+		}
 		s, err := igit.CheckWorktree(repo.Path, worktreeAbsPath, repo.Branch)
 		if err != nil {
 			return nil, fmt.Errorf("checking %s: %w", repo.Name, err)
@@ -247,6 +280,15 @@ func Teardown(opts TeardownOptions) error {
 		return fmt.Errorf("reading lab state for %q: %w", opts.Name, err)
 	}
 
+	worktreeAbsPaths := make([]string, len(state.Repos))
+	for i, repo := range state.Repos {
+		worktreeAbsPath, err := pathutil.SafeJoin(labDir, repo.WorktreePath)
+		if err != nil {
+			return fmt.Errorf("invalid worktree path for %s: %w", repo.Name, err)
+		}
+		worktreeAbsPaths[i] = worktreeAbsPath
+	}
+
 	if !opts.Force {
 		statuses, err := CheckTeardownSafety(labDir, state.Repos)
 		if err != nil {
@@ -264,8 +306,8 @@ func Teardown(opts TeardownOptions) error {
 	}
 
 	var errs []error
-	for _, repo := range state.Repos {
-		worktreeAbsPath := filepath.Join(labDir, repo.WorktreePath)
+	for i, repo := range state.Repos {
+		worktreeAbsPath := worktreeAbsPaths[i]
 		if err := igit.RemoveWorktree(repo.Path, worktreeAbsPath); err != nil {
 			errs = append(errs, fmt.Errorf("removing worktree %s: %w", repo.Name, err))
 		}
@@ -310,28 +352,31 @@ func AddRepo(opts AddRepoOptions) error {
 
 	name := igit.RepoName(opts.RepoPath)
 
+	type addMutation struct {
+		repoState       RepoState
+		worktreeAbsPath string
+	}
+	var mutations []addMutation
+
 	if len(state.Environments) > 0 {
 		// Multi-environment mode: one worktree per environment.
 		for _, envName := range state.Environments {
 			envWorktreeDir := inferEnvWorktreeDir(state.Repos, envName)
-			worktreeRelPath := filepath.Join(envWorktreeDir, name)
-			worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
+			worktreeRelPath := filepath.Clean(filepath.Join(envWorktreeDir, name))
+			worktreeAbsPath, err := pathutil.SafeJoin(opts.LabDir, worktreeRelPath)
+			if err != nil {
+				return fmt.Errorf("invalid worktree path for %s in env %s: %w", name, envName, err)
+			}
 			branch := igit.EnvBranchName(state.Name, envName, name)
-
-			if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
-				return fmt.Errorf("creating worktree parent dir: %w", err)
-			}
-
-			if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
-				return fmt.Errorf("creating worktree for %s in env %s: %w", name, envName, err)
-			}
-
-			state.Repos = append(state.Repos, RepoState{
-				Name:         name,
-				Path:         opts.RepoPath,
-				WorktreePath: worktreeRelPath,
-				Branch:       branch,
-				Environment:  envName,
+			mutations = append(mutations, addMutation{
+				repoState: RepoState{
+					Name:         name,
+					Path:         opts.RepoPath,
+					WorktreePath: worktreeRelPath,
+					Branch:       branch,
+					Environment:  envName,
+				},
+				worktreeAbsPath: worktreeAbsPath,
 			})
 		}
 	} else {
@@ -344,27 +389,54 @@ func AddRepo(opts AddRepoOptions) error {
 			worktreeDir = "repos"
 		}
 
-		worktreeRelPath := filepath.Join(worktreeDir, name)
-		worktreeAbsPath := filepath.Join(opts.LabDir, worktreeRelPath)
+		worktreeRelPath := filepath.Clean(filepath.Join(worktreeDir, name))
+		worktreeAbsPath, err := pathutil.SafeJoin(opts.LabDir, worktreeRelPath)
+		if err != nil {
+			return fmt.Errorf("invalid worktree path for %s: %w", name, err)
+		}
 		branch := igit.BranchName(state.Name, name)
-
-		if err := os.MkdirAll(filepath.Dir(worktreeAbsPath), 0o755); err != nil {
-			return fmt.Errorf("creating worktree parent dir: %w", err)
-		}
-
-		if err := igit.AddWorktree(opts.RepoPath, worktreeAbsPath, branch); err != nil {
-			return fmt.Errorf("creating worktree for %s: %w", name, err)
-		}
-
-		state.Repos = append(state.Repos, RepoState{
-			Name:         name,
-			Path:         opts.RepoPath,
-			WorktreePath: worktreeRelPath,
-			Branch:       branch,
+		mutations = append(mutations, addMutation{
+			repoState: RepoState{
+				Name:         name,
+				Path:         opts.RepoPath,
+				WorktreePath: worktreeRelPath,
+				Branch:       branch,
+			},
+			worktreeAbsPath: worktreeAbsPath,
 		})
 	}
 
+	var created []worktreeRecord
+	rollback := func() {
+		rollbackWorktrees(created)
+	}
+
+	for _, mutation := range mutations {
+		if err := os.MkdirAll(filepath.Dir(mutation.worktreeAbsPath), 0o755); err != nil {
+			rollback()
+			return fmt.Errorf("creating worktree parent dir: %w", err)
+		}
+
+		if err := igit.AddWorktree(opts.RepoPath, mutation.worktreeAbsPath, mutation.repoState.Branch); err != nil {
+			rollback()
+			if mutation.repoState.Environment != "" {
+				return fmt.Errorf("creating worktree for %s in env %s: %w", name, mutation.repoState.Environment, err)
+			}
+			return fmt.Errorf("creating worktree for %s: %w", name, err)
+		}
+		created = append(created, worktreeRecord{
+			repoPath:     opts.RepoPath,
+			worktreePath: mutation.worktreeAbsPath,
+			branch:       mutation.repoState.Branch,
+		})
+	}
+
+	for _, mutation := range mutations {
+		state.Repos = append(state.Repos, mutation.repoState)
+	}
+
 	if err := WriteState(opts.LabDir, state); err != nil {
+		rollback()
 		return fmt.Errorf("writing lab state: %w", err)
 	}
 
@@ -403,13 +475,21 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 		removing[n] = true
 	}
 
-	if !opts.Force {
-		var targetRepos []RepoState
-		for _, repo := range state.Repos {
-			if removing[repo.Name] {
-				targetRepos = append(targetRepos, repo)
-			}
+	var targetRepos []RepoState
+	targetPaths := make([]string, 0, len(state.Repos))
+	for _, repo := range state.Repos {
+		if !removing[repo.Name] {
+			continue
 		}
+		worktreeAbsPath, err := pathutil.SafeJoin(opts.LabDir, repo.WorktreePath)
+		if err != nil {
+			return fmt.Errorf("invalid worktree path for %s: %w", repo.Name, err)
+		}
+		targetRepos = append(targetRepos, repo)
+		targetPaths = append(targetPaths, worktreeAbsPath)
+	}
+
+	if !opts.Force {
 		statuses, err := CheckTeardownSafety(opts.LabDir, targetRepos)
 		if err != nil {
 			return fmt.Errorf("safety check failed: %w", err)
@@ -425,30 +505,41 @@ func RemoveRepo(opts RemoveRepoOptions) error {
 		}
 	}
 
-	var remaining []RepoState
 	var errs []error
-	for _, repo := range state.Repos {
-		if !removing[repo.Name] {
-			remaining = append(remaining, repo)
-			continue
-		}
-		worktreeAbsPath := filepath.Join(opts.LabDir, repo.WorktreePath)
+	for i, repo := range targetRepos {
+		worktreeAbsPath := targetPaths[i]
 		if err := igit.RemoveWorktree(repo.Path, worktreeAbsPath); err != nil {
 			errs = append(errs, fmt.Errorf("removing worktree %s: %w", repo.Name, err))
+			continue
 		}
+
 		if err := igit.DeleteBranch(repo.Path, repo.Branch); err != nil {
-			errs = append(errs, fmt.Errorf("deleting branch %s: %w", repo.Branch, err))
+			errs = append(errs, fmt.Errorf("deleting branch %s (worktree already removed): %w", repo.Branch, err))
+		}
+
+		var removed bool
+		state.Repos, removed = removeRepoStateEntry(state.Repos, repo)
+		if !removed {
+			errs = append(errs, fmt.Errorf("internal state drift removing %s", repo.Name))
+			continue
+		}
+		if err := WriteState(opts.LabDir, state); err != nil {
+			errs = append(errs, fmt.Errorf("persisting state after removing %s: %w", repo.Name, err))
+			return &ErrRemoveRepoIncomplete{Errs: errs}
 		}
 	}
 
 	if len(errs) > 0 {
-		return fmt.Errorf("remove repo encountered errors: %w", errors.Join(errs...))
+		return &ErrRemoveRepoIncomplete{Errs: errs}
 	}
-
-	state.Repos = remaining
-	if err := WriteState(opts.LabDir, state); err != nil {
-		return fmt.Errorf("writing lab state: %w", err)
-	}
-
 	return nil
+}
+
+func removeRepoStateEntry(repos []RepoState, target RepoState) ([]RepoState, bool) {
+	for i, repo := range repos {
+		if repo == target {
+			return append(repos[:i], repos[i+1:]...), true
+		}
+	}
+	return repos, false
 }

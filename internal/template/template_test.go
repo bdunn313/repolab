@@ -46,6 +46,54 @@ func TestReadMeta_InvalidYAML(t *testing.T) {
 	}
 }
 
+func TestReadMeta_RejectsAbsoluteWorktreeDir(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: my-tpl\ndescription: test\nworktree_dir: /tmp/repos\n"),
+		},
+	}
+	_, err := readMeta(tplFS)
+	if err == nil || !strings.Contains(err.Error(), "invalid worktree_dir") {
+		t.Fatalf("expected invalid worktree_dir error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsTraversalWorktreeDir(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: my-tpl\ndescription: test\nworktree_dir: ../repos\n"),
+		},
+	}
+	_, err := readMeta(tplFS)
+	if err == nil || !strings.Contains(err.Error(), "invalid worktree_dir") {
+		t.Fatalf("expected invalid worktree_dir error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsInvalidEnvironmentWorktreeDir(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: ab\ndescription: test\nenvironments:\n  - name: a\n    worktree_dir: ../env-a/repos\n"),
+		},
+	}
+	_, err := readMeta(tplFS)
+	if err == nil || !strings.Contains(err.Error(), "environments[0].worktree_dir is invalid") {
+		t.Fatalf("expected invalid environment worktree_dir error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RequiresDescription(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: my-tpl\nworktree_dir: repos\n"),
+		},
+	}
+	_, err := readMeta(tplFS)
+	if err == nil || !strings.Contains(err.Error(), "template description is required") {
+		t.Fatalf("expected missing description error, got: %v", err)
+	}
+}
+
 func TestRender_SubstitutesVars(t *testing.T) {
 	tplFS := fstest.MapFS{
 		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},

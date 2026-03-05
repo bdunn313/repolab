@@ -56,5 +56,8 @@ func ReadState(labDir string) (*State, error) {
 	if err := yaml.Unmarshal(data, &s); err != nil {
 		return nil, fmt.Errorf("parsing lab state: %w", err)
 	}
+	if err := validateState(&s); err != nil {
+		return nil, fmt.Errorf("validating lab state: %w", err)
+	}
 	return &s, nil
 }

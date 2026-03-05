@@ -407,5 +407,8 @@ func readMeta(tplFS fs.FS) (Meta, error) {
 	if strings.TrimSpace(m.PostInit) != "" {
 		return Meta{}, fmt.Errorf("`post_init` is no longer supported; run setup scripts manually after lab creation")
 	}
+	if err := validateTemplateMeta(m); err != nil {
+		return Meta{}, err
+	}
 	return m, nil
 }

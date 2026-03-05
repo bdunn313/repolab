@@ -3,6 +3,7 @@ package lab
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -216,4 +217,44 @@ func TestWriteReadState_EmptyRepos(t *testing.T) {
 	}
 	// Either nil or empty slice is acceptable — just confirm no panic
 	_ = got.Repos
+}
+
+func TestReadState_RejectsAbsoluteWorktreePath(t *testing.T) {
+	dir := t.TempDir()
+	state := &State{
+		Name:      "bad-lab",
+		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		Template:  "multi-repo",
+		Repos: []RepoState{
+			{Name: "r", Path: "/r", WorktreePath: "/tmp/escape", Branch: "repolab/bad-lab/r"},
+		},
+	}
+	if err := WriteState(dir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	_, err := ReadState(dir)
+	if err == nil || !strings.Contains(err.Error(), "invalid worktree_path") {
+		t.Fatalf("expected invalid worktree_path error, got: %v", err)
+	}
+}
+
+func TestReadState_RejectsTraversalWorktreePath(t *testing.T) {
+	dir := t.TempDir()
+	state := &State{
+		Name:      "bad-lab",
+		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		Template:  "multi-repo",
+		Repos: []RepoState{
+			{Name: "r", Path: "/r", WorktreePath: "../escape", Branch: "repolab/bad-lab/r"},
+		},
+	}
+	if err := WriteState(dir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+
+	_, err := ReadState(dir)
+	if err == nil || !strings.Contains(err.Error(), "invalid worktree_path") {
+		t.Fatalf("expected invalid worktree_path error, got: %v", err)
+	}
 }

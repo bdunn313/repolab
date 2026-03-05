@@ -124,7 +124,19 @@ func runRemoveRepo(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				return err
 			}
-		} else {
+		}
+
+		if err != nil {
+			var incomplete *ilab.ErrRemoveRepoIncomplete
+			if errors.As(err, &incomplete) {
+				warn := lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
+				fmt.Println(warn.Render("remove-repo completed with errors."))
+				fmt.Println("Successful removals were persisted; some repos may still require cleanup.")
+				fmt.Printf("Retry after resolving issues: repolab lab remove-repo %s\n", labName)
+				fmt.Printf("Force safety-check bypass only: repolab lab remove-repo %s --force\n", labName)
+				return err
+			}
+
 			return err
 		}
 	}
