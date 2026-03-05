@@ -3,6 +3,7 @@ package lab
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
@@ -20,6 +21,54 @@ var createCmd = &cobra.Command{
 	RunE:  runCreate,
 }
 
+func init() {
+	createCmd.Flags().StringP("repos", "r", "", "comma-separated list of repo names to include (bypasses interactive selection)")
+	createCmd.Flags().StringP("template", "t", "", "template name to use (bypasses interactive selection)")
+	createCmd.Flags().Bool("yes", false, "skip confirmation prompt")
+}
+
+// resolveRepos matches the comma-separated repo names from --repos against the
+// configured repos, returning their absolute paths. It returns an error if any
+// name is unknown or if the resolved list is empty.
+func resolveRepos(reposFlag string, cfgRepos []config.RepoEntry) ([]string, error) {
+	// Build lookup: basename -> absolute path
+	lookup := make(map[string]string, len(cfgRepos))
+	for _, r := range cfgRepos {
+		name := igit.RepoName(r.Path)
+		lookup[name] = r.Path
+	}
+
+	names := strings.Split(reposFlag, ",")
+	var paths []string
+	var unknown []string
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if p, ok := lookup[name]; ok {
+			paths = append(paths, p)
+		} else {
+			unknown = append(unknown, name)
+		}
+	}
+
+	if len(unknown) > 0 {
+		available := make([]string, 0, len(lookup))
+		for name := range lookup {
+			available = append(available, name)
+		}
+		return nil, fmt.Errorf("unknown repo(s): %s\navailable repos: %s",
+			strings.Join(unknown, ", "), strings.Join(available, ", "))
+	}
+
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no repos specified — provide at least one repo name")
+	}
+
+	return paths, nil
+}
+
 func runCreate(cmd *cobra.Command, args []string) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -29,6 +78,10 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	if len(cfg.Repos) == 0 {
 		return fmt.Errorf("no repos registered — run `repolab init` first")
 	}
+
+	reposFlag, _ := cmd.Flags().GetString("repos")
+	templateFlag, _ := cmd.Flags().GetString("template")
+	yesFlag, _ := cmd.Flags().GetBool("yes")
 
 	// Determine lab name
 	labName := ""
@@ -51,57 +104,68 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Select repos
-	repoOptions := make([]huh.Option[string], 0, len(cfg.Repos))
-	for _, r := range cfg.Repos {
-		repoOptions = append(repoOptions, huh.NewOption(
-			fmt.Sprintf("%-30s %s", filepath.Base(r.Path), r.Path),
-			r.Path,
-		))
-	}
-
+	// Select repos — flag or interactive
 	var selectedRepoPaths []string
-	err = huh.NewForm(
-		huh.NewGroup(
-			huh.NewMultiSelect[string]().
-				Title("Select repos to include").
-				Options(repoOptions...).
-				Value(&selectedRepoPaths),
-		),
-	).Run()
-	if err != nil {
-		return err
-	}
-	if len(selectedRepoPaths) == 0 {
-		return fmt.Errorf("at least one repo must be selected")
+	if reposFlag != "" {
+		selectedRepoPaths, err = resolveRepos(reposFlag, cfg.Repos)
+		if err != nil {
+			return err
+		}
+	} else {
+		repoOptions := make([]huh.Option[string], 0, len(cfg.Repos))
+		for _, r := range cfg.Repos {
+			repoOptions = append(repoOptions, huh.NewOption(
+				fmt.Sprintf("%-30s %s", filepath.Base(r.Path), r.Path),
+				r.Path,
+			))
+		}
+
+		err = huh.NewForm(
+			huh.NewGroup(
+				huh.NewMultiSelect[string]().
+					Title("Select repos to include").
+					Options(repoOptions...).
+					Value(&selectedRepoPaths),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
+		if len(selectedRepoPaths) == 0 {
+			return fmt.Errorf("at least one repo must be selected")
+		}
 	}
 
-	// Select template
-	templates, err := itemplate.List(cfg.TemplatesDir)
-	if err != nil {
-		return fmt.Errorf("loading templates: %w", err)
-	}
-	if len(templates) == 0 {
-		return fmt.Errorf("no templates found")
-	}
-
-	tplOptions := make([]huh.Option[string], 0, len(templates))
-	for _, t := range templates {
-		label := fmt.Sprintf("%-20s %s", t.Meta.Name, t.Meta.Description)
-		tplOptions = append(tplOptions, huh.NewOption(label, t.Meta.Name))
-	}
-
+	// Select template — flag or interactive
 	var selectedTplName string
-	err = huh.NewForm(
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Title("Select a template").
-				Options(tplOptions...).
-				Value(&selectedTplName),
-		),
-	).Run()
-	if err != nil {
-		return err
+	if templateFlag != "" {
+		selectedTplName = templateFlag
+	} else {
+		templates, err := itemplate.List(cfg.TemplatesDir)
+		if err != nil {
+			return fmt.Errorf("loading templates: %w", err)
+		}
+		if len(templates) == 0 {
+			return fmt.Errorf("no templates found")
+		}
+
+		tplOptions := make([]huh.Option[string], 0, len(templates))
+		for _, t := range templates {
+			label := fmt.Sprintf("%-20s %s", t.Meta.Name, t.Meta.Description)
+			tplOptions = append(tplOptions, huh.NewOption(label, t.Meta.Name))
+		}
+
+		err = huh.NewForm(
+			huh.NewGroup(
+				huh.NewSelect[string]().
+					Title("Select a template").
+					Options(tplOptions...).
+					Value(&selectedTplName),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
 	}
 
 	// Resolve selected template (populates Base for inherited templates)
@@ -130,7 +194,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("rendering AGENTS.md preview: %w", err)
 	}
 
-	if agentsMD != "" {
+	if agentsMD != "" && !yesFlag {
 		headerStyle := lipgloss.NewStyle().Bold(true).Underline(true)
 		borderStyle := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
