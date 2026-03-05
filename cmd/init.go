@@ -24,6 +24,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	}
 
 	labsDir := cfg.LabsDir
+	templatesDir := cfg.TemplatesDir
 
 	fmt.Println("Welcome to repolab! Let's set things up.\n")
 
@@ -33,6 +34,10 @@ func runInit(cmd *cobra.Command, args []string) error {
 				Title("Labs directory").
 				Description("Where should labs be created?").
 				Value(&labsDir),
+			huh.NewInput().
+				Title("Templates directory").
+				Description("Where custom templates are stored").
+				Value(&templatesDir),
 		),
 	).Run()
 	if err != nil {
@@ -44,8 +49,13 @@ func runInit(cmd *cobra.Command, args []string) error {
 		home, _ := os.UserHomeDir()
 		labsDir = home + labsDir[1:]
 	}
+	if len(templatesDir) > 1 && templatesDir[:2] == "~/" {
+		home, _ := os.UserHomeDir()
+		templatesDir = home + templatesDir[1:]
+	}
 
 	cfg.LabsDir = labsDir
+	cfg.TemplatesDir = templatesDir
 
 	// Repo registration
 	addMore := true
@@ -130,6 +140,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	cfgDir, _ := config.Dir()
 	fmt.Printf("\nConfig saved to %s/config.toml\n", cfgDir)
 	fmt.Printf("Labs directory: %s\n", cfg.LabsDir)
+	fmt.Printf("Templates directory: %s\n", cfg.TemplatesDir)
 	fmt.Printf("Registered repos: %d\n", len(cfg.Repos))
 
 	return nil

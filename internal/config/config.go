@@ -54,7 +54,7 @@ func loadFrom(cfgDir string) (*Config, error) {
 
 	home, _ := os.UserHomeDir()
 	v.SetDefault("labs_dir", filepath.Join(home, "Labs"))
-	v.SetDefault("templates_dir", "")
+	v.SetDefault("templates_dir", filepath.Join(home, ".config", "repolab", "templates"))
 	v.SetDefault("repos", []RepoEntry{})
 
 	if err := v.ReadInConfig(); err != nil {

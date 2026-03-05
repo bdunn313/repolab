@@ -1100,6 +1100,107 @@ func TestRender_InheritedFiles(t *testing.T) {
 	}
 }
 
+func TestList_UserOverridesEmbedded(t *testing.T) {
+	// Create a user template with the same name as the embedded "multi-repo" template.
+	userDir := t.TempDir()
+	tplDir := filepath.Join(userDir, "multi-repo")
+	if err := os.MkdirAll(tplDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	meta := "name: multi-repo\ndescription: My custom multi-repo\nworktree_dir: repos\n"
+	if err := os.WriteFile(filepath.Join(tplDir, ".repolab.tpl.yml"), []byte(meta), 0o644); err != nil {
+		t.Fatalf("writing meta: %v", err)
+	}
+
+	templates, err := List(userDir)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	// Should only have one "multi-repo" entry (user version), not two.
+	count := 0
+	for _, tpl := range templates {
+		if tpl.Meta.Name == "multi-repo" {
+			count++
+			if tpl.Dir == "" {
+				t.Error("expected the user template to win over embedded, but got embedded (Dir is empty)")
+			}
+			if tpl.Meta.Description != "My custom multi-repo" {
+				t.Errorf("expected user description, got: %q", tpl.Meta.Description)
+			}
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 multi-repo template, got %d", count)
+	}
+}
+
+func TestList_UserTemplatesAppearFirst(t *testing.T) {
+	// User templates should appear before embedded templates in the list.
+	userDir := t.TempDir()
+	tplDir := filepath.Join(userDir, "my-custom")
+	if err := os.MkdirAll(tplDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	meta := "name: my-custom\ndescription: custom\nworktree_dir: repos\n"
+	if err := os.WriteFile(filepath.Join(tplDir, ".repolab.tpl.yml"), []byte(meta), 0o644); err != nil {
+		t.Fatalf("writing meta: %v", err)
+	}
+
+	templates, err := List(userDir)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	if len(templates) == 0 {
+		t.Fatal("expected at least one template")
+	}
+	if templates[0].Meta.Name != "my-custom" {
+		t.Errorf("expected user template first, got: %q", templates[0].Meta.Name)
+	}
+}
+
+func TestEmbeddedNames_ReturnsBuiltIns(t *testing.T) {
+	names, err := EmbeddedNames()
+	if err != nil {
+		t.Fatalf("EmbeddedNames: %v", err)
+	}
+	if !names["multi-repo"] {
+		t.Error("expected multi-repo in embedded names")
+	}
+	if !names["ab-test"] {
+		t.Error("expected ab-test in embedded names")
+	}
+}
+
+func TestFindByName_PrefersUserOverEmbedded(t *testing.T) {
+	// When a user template has the same name as an embedded one, FindByName returns the user version.
+	userDir := t.TempDir()
+	tplDir := filepath.Join(userDir, "multi-repo")
+	if err := os.MkdirAll(tplDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	meta := "name: multi-repo\ndescription: user override\nworktree_dir: repos\n"
+	if err := os.WriteFile(filepath.Join(tplDir, ".repolab.tpl.yml"), []byte(meta), 0o644); err != nil {
+		t.Fatalf("writing meta: %v", err)
+	}
+	// Add an AGENTS.md so the template is usable
+	if err := os.WriteFile(filepath.Join(tplDir, "AGENTS.md"), []byte("user agents\n"), 0o644); err != nil {
+		t.Fatalf("writing AGENTS.md: %v", err)
+	}
+
+	tpl, err := FindByName("multi-repo", userDir)
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	if tpl.Dir == "" {
+		t.Error("expected user template (Dir non-empty), got embedded")
+	}
+	if tpl.Meta.Description != "user override" {
+		t.Errorf("expected user description, got: %q", tpl.Meta.Description)
+	}
+}
+
 func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
 	// When a lab has multiple repos, all repo names must appear in the REPOS array
 	// of every script that embeds it via {{range}}.

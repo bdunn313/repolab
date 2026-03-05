@@ -1,6 +1,15 @@
 # Template Overrides and Default Templates Directory
 
-**Status:** Proposed
+**Status:** Implemented
+
+### Summary
+
+Defaulted `templates_dir` to `~/.config/repolab/templates/` in config, changed `List()` to
+deduplicate so user templates override embedded templates with the same name (user-first
+ordering), added `templates_dir` to the init wizard, and updated `template list` to show
+`[user, overrides built-in]` for override templates. Added `EmbeddedNames()` helper. Four
+new tests cover: user override dedup, user-first ordering, embedded names, and FindByName
+preferring user templates.
 
 ## Problem
 

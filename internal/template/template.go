@@ -92,27 +92,51 @@ func NewVars(labName string, repos []RepoVar) Vars {
 	}
 }
 
-// List returns all available templates: embedded first, then user-defined.
+// List returns all available templates. User templates appear first and override
+// embedded templates with the same name.
 func List(userTemplatesDir string) ([]*Template, error) {
-	var result []*Template
-
-	// Embedded templates
 	embedded, err := listEmbedded()
 	if err != nil {
 		return nil, err
 	}
-	result = append(result, embedded...)
 
-	// User templates dir (if configured)
+	var user []*Template
 	if userTemplatesDir != "" {
-		user, err := listUserDir(userTemplatesDir)
+		user, err = listUserDir(userTemplatesDir)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, user...)
 	}
 
+	// Build set of user template names for dedup
+	userNames := make(map[string]bool, len(user))
+	for _, t := range user {
+		userNames[t.Meta.Name] = true
+	}
+
+	// User templates first (they override built-ins)
+	var result []*Template
+	result = append(result, user...)
+	// Embedded templates, skipping any overridden by user
+	for _, t := range embedded {
+		if !userNames[t.Meta.Name] {
+			result = append(result, t)
+		}
+	}
 	return result, nil
+}
+
+// EmbeddedNames returns the set of names of all embedded (built-in) templates.
+func EmbeddedNames() (map[string]bool, error) {
+	embedded, err := listEmbedded()
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]bool, len(embedded))
+	for _, t := range embedded {
+		names[t.Meta.Name] = true
+	}
+	return names, nil
 }
 
 // FindByName returns the template with the given name, with inheritance resolved.

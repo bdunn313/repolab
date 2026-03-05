@@ -14,8 +14,10 @@ func TestLoadFrom_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadFrom: %v", err)
 	}
-	if cfg.TemplatesDir != "" {
-		t.Errorf("TemplatesDir: got %q, want empty", cfg.TemplatesDir)
+	home, _ := os.UserHomeDir()
+	wantTplDir := filepath.Join(home, ".config", "repolab", "templates")
+	if cfg.TemplatesDir != wantTplDir {
+		t.Errorf("TemplatesDir: got %q, want %q", cfg.TemplatesDir, wantTplDir)
 	}
 	if cfg.LabsDir == "" {
 		t.Error("LabsDir should have a default value")

@@ -32,6 +32,11 @@ func runList(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	embeddedNames, err := itemplate.EmbeddedNames()
+	if err != nil {
+		return err
+	}
+
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("12"))
 
 	t := table.New().
@@ -49,6 +54,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		source := "built-in"
 		if tpl.Dir != "" {
 			source = "user"
+			if embeddedNames[tpl.Meta.Name] {
+				source = "user, overrides built-in"
+			}
 		}
 		t.Row(tpl.Meta.Name, fmt.Sprintf("%s [%s]", tpl.Meta.Description, source))
 	}
