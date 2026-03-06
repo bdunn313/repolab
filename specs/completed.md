@@ -315,3 +315,40 @@ Summaries of completed implementation sessions.
 
 **Done:**
 - `internal/template/templates/ab-test/scripts/run-agents.sh` — headless mode now iterates all repos in `REPOS` sequentially within each env's background subshell; `--repo` flag still targets a single repo; tmux mode unchanged (defaults to first repo with explanatory comment); removed early single-directory existence validation; per-repo directory check now inside loop with `warning:` + `continue` on missing dirs; `ENV_A_DIR`/`ENV_B_DIR` replaced by local vars inside `run_tmux()`
+
+---
+
+## Harden User Template Discovery (`harden-user-template-discovery.md`)
+
+**Ask:** Make template enumeration resilient to single malformed user templates instead of aborting entirely.
+
+**Done:**
+- Added `Warning` type and `PrintWarnings` helper to `internal/template`
+- Changed `listUserDir` to accumulate per-template errors as warnings instead of failing
+- Updated `List` and `FindByName` signatures to return `([]*Template, []Warning, error)`
+- All CLI callers (`template list`, `template preview`, `template new`, `lab create`) print warnings to stderr and continue with valid templates
+- 3 tests: one valid + one malformed, all invalid, and embedded-still-works-with-broken-user-template
+
+---
+
+## Fix Repo Name Collision in Create (`fix-repo-name-collision-in-create.md`)
+
+**Ask:** Detect and reject ambiguous repo names in `--repos` resolution instead of silently overwriting duplicates.
+
+**Done:**
+- Added `RepoDisplayName` and `ResolveRepoNames` to `internal/config/config.go`
+- `ResolveRepoNames` builds a name→paths map and detects collisions before any lookup, returning an actionable error listing all colliding names and their full paths
+- Simplified `cmd/lab/create.go:resolveRepos` to delegate to `config.ResolveRepoNames`
+- 7 tests in `internal/config/resolve_test.go`: unique names, duplicate basename, duplicate detected even when not requested, unknown name, empty input, whitespace handling, and display name
+
+---
+
+## Fix Multi-Environment AGENTS Preview Parity (`fix-multi-env-agents-preview-parity.md`)
+
+**Ask:** Make AGENTS preview render with the same data model used by `internal/lab.Create` for multi-env templates.
+
+**Done:**
+- Added `BuildVars` in `internal/lab/vars.go` as the single source of truth for building template variables, handling both single-env and multi-env modes
+- Replaced inline preview var construction in `cmd/lab/create.go` with `ilab.BuildVars`, fixing the bug where multi-env templates always rendered with single-env semantics
+- Updated `internal/lab/lab.go` Create to use `BuildVars`, removing duplicated variables and ensuring create and preview can never drift
+- 3 tests in `internal/lab/vars_test.go`: single-env, multi-env, and parity test
