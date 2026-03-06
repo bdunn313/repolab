@@ -139,20 +139,8 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("loading template: %w", err)
 	}
 
-	// Build preview vars from the selected repos (no worktrees yet — preview only)
-	previewRepos := make([]itemplate.RepoVar, 0, len(selectedRepoPaths))
-	for _, repoPath := range selectedRepoPaths {
-		name := igit.RepoName(repoPath)
-		worktreeRelPath := filepath.Join(selectedTpl.Meta.WorktreeDir, name)
-		branch := igit.BranchName(labName, name)
-		previewRepos = append(previewRepos, itemplate.RepoVar{
-			Name:         name,
-			Path:         repoPath,
-			WorktreePath: worktreeRelPath,
-			Branch:       branch,
-		})
-	}
-	previewVars := itemplate.NewVars(labName, previewRepos)
+	// Build preview vars using the same logic as lab creation (handles multi-env).
+	previewVars := ilab.BuildVars(labName, selectedRepoPaths, selectedTpl)
 
 	agentsMD, err := itemplate.RenderFileToString(selectedTpl, "AGENTS.md", previewVars)
 	if err != nil {

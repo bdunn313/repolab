@@ -1,6 +1,6 @@
 # Fix Multi-Environment AGENTS Preview Parity
 
-**Status:** Proposed (March 5, 2026)
+**Status:** Complete (March 6, 2026)
 **Priority:** P1
 **Source:** `docs/reviews/2026-03-05/findings.md` (Finding #5)
 
@@ -53,3 +53,9 @@
 2. Existing single-env preview behavior remains correct.
 3. Tests cover both modes and pass in `go test ./...`.
 
+## Implementation Summary
+
+- Added `BuildVars` in `internal/lab/vars.go` as the single source of truth for building template variables, handling both single-env (`Vars.Repos`) and multi-env (`Vars.Environments`) modes
+- Replaced inline preview var construction in `cmd/lab/create.go` with a call to `ilab.BuildVars`, fixing the bug where multi-env templates always rendered with single-env semantics
+- Updated `internal/lab/lab.go` Create to use `BuildVars` for its render call, removing duplicated `repoVars`/`envVars` variables and ensuring create and preview can never drift
+- Added 3 tests in `internal/lab/vars_test.go`: single-env populates Repos, multi-env populates Environments, and a parity test verifying multi-env vars match the create data model

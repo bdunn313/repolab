@@ -60,15 +60,12 @@ func Create(opts CreateOptions) (string, error) {
 		_ = os.RemoveAll(labDir)
 	}
 
-	// Build repo vars and state — two modes: single-env (default) and multi-env (A/B).
-	var repoVars []itemplate.RepoVar
+	// Create worktrees and build repo state — two modes: single-env and multi-env (A/B).
 	var repoStates []RepoState
-	var envVars []itemplate.EnvVar
 
 	if len(opts.Template.Meta.Environments) > 0 {
 		// Multi-environment mode: create one worktree per repo per environment.
 		for _, env := range opts.Template.Meta.Environments {
-			var envRepoVars []itemplate.RepoVar
 			for _, repoPath := range opts.RepoPaths {
 				name := igit.RepoName(repoPath)
 				worktreeRelPath := filepath.Clean(filepath.Join(env.WorktreeDir, name))
@@ -79,12 +76,6 @@ func Create(opts CreateOptions) (string, error) {
 				}
 				branch := igit.EnvBranchName(opts.Name, env.Name, name)
 
-				envRepoVars = append(envRepoVars, itemplate.RepoVar{
-					Name:         name,
-					Path:         repoPath,
-					WorktreePath: worktreeRelPath,
-					Branch:       branch,
-				})
 				repoStates = append(repoStates, RepoState{
 					Name:         name,
 					Path:         repoPath,
@@ -99,7 +90,6 @@ func Create(opts CreateOptions) (string, error) {
 				}
 				created = append(created, worktreeRecord{repoPath, worktreeAbsPath, branch})
 			}
-			envVars = append(envVars, itemplate.EnvVar{Name: env.Name, Repos: envRepoVars})
 		}
 	} else {
 		// Single-environment mode: one worktree per repo under WorktreeDir.
@@ -113,12 +103,6 @@ func Create(opts CreateOptions) (string, error) {
 			}
 			branch := igit.BranchName(opts.Name, name)
 
-			repoVars = append(repoVars, itemplate.RepoVar{
-				Name:         name,
-				Path:         repoPath,
-				WorktreePath: worktreeRelPath,
-				Branch:       branch,
-			})
 			repoStates = append(repoStates, RepoState{
 				Name:         name,
 				Path:         repoPath,
@@ -134,9 +118,8 @@ func Create(opts CreateOptions) (string, error) {
 		}
 	}
 
-	// Render template into lab dir
-	vars := itemplate.NewVars(opts.Name, repoVars)
-	vars.Environments = envVars
+	// Render template into lab dir using the same var-building logic as preview.
+	vars := BuildVars(opts.Name, opts.RepoPaths, opts.Template)
 	if err := itemplate.Render(opts.Template, labDir, vars); err != nil {
 		cleanupAll()
 		return "", fmt.Errorf("rendering template: %w", err)
