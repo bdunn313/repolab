@@ -6,6 +6,7 @@ import (
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
+	"github.com/bdunn313/repolab/internal/pathutil"
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 )
@@ -45,14 +46,16 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Expand ~ if present
-	if len(labsDir) > 1 && labsDir[:2] == "~/" {
-		home, _ := os.UserHomeDir()
-		labsDir = home + labsDir[1:]
+	// Normalize directory paths
+	if labsDir != "" {
+		if normalized, err := pathutil.NormalizePath(labsDir); err == nil {
+			labsDir = normalized
+		}
 	}
-	if len(templatesDir) > 1 && templatesDir[:2] == "~/" {
-		home, _ := os.UserHomeDir()
-		templatesDir = home + templatesDir[1:]
+	if templatesDir != "" {
+		if normalized, err := pathutil.NormalizePath(templatesDir); err == nil {
+			templatesDir = normalized
+		}
 	}
 
 	cfg.LabsDir = labsDir
@@ -80,10 +83,25 @@ func runInit(cmd *cobra.Command, args []string) error {
 			break
 		}
 
-		// Expand ~
-		if len(repoPath) > 1 && repoPath[:2] == "~/" {
-			home, _ := os.UserHomeDir()
-			repoPath = home + repoPath[1:]
+		// Normalize path: expand ~, resolve absolute, canonicalize symlinks
+		normalized, normErr := pathutil.NormalizePath(repoPath)
+		if normErr != nil {
+			fmt.Printf("  Error normalizing path: %s\n", normErr)
+			continue
+		}
+		repoPath = normalized
+
+		// Check for duplicates within this session
+		isDup := false
+		for _, r := range cfg.Repos {
+			if r.Path == repoPath {
+				fmt.Printf("  Skipping %s (already registered)\n", repoPath)
+				isDup = true
+				break
+			}
+		}
+		if isDup {
+			continue
 		}
 
 		// Verify it exists

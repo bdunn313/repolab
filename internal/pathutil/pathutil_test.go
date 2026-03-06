@@ -1,0 +1,150 @@
+package pathutil
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNormalizePath_Empty(t *testing.T) {
+	_, err := NormalizePath("")
+	if err == nil {
+		t.Fatal("expected error for empty path")
+	}
+}
+
+func TestNormalizePath_Whitespace(t *testing.T) {
+	_, err := NormalizePath("   ")
+	if err == nil {
+		t.Fatal("expected error for whitespace-only path")
+	}
+}
+
+func resolveDir(t *testing.T, dir string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+func TestNormalizePath_RelativeBecomesAbsolute(t *testing.T) {
+	dir := resolveDir(t, t.TempDir())
+	sub := filepath.Join(dir, "myrepo")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	orig, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(orig) })
+	os.Chdir(dir)
+
+	got, err := NormalizePath("myrepo")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !filepath.IsAbs(got) {
+		t.Fatalf("expected absolute path, got %q", got)
+	}
+	if got != sub {
+		t.Fatalf("expected %q, got %q", sub, got)
+	}
+}
+
+func TestNormalizePath_TildeExpansion(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("cannot determine home dir")
+	}
+
+	got, err := NormalizePath("~/")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != filepath.Clean(home) {
+		t.Fatalf("expected %q, got %q", home, got)
+	}
+}
+
+func TestNormalizePath_TildeAlone(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("cannot determine home dir")
+	}
+
+	got, err := NormalizePath("~")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != filepath.Clean(home) {
+		t.Fatalf("expected %q, got %q", home, got)
+	}
+}
+
+func TestNormalizePath_SymlinkResolution(t *testing.T) {
+	dir := resolveDir(t, t.TempDir())
+	real := filepath.Join(dir, "real")
+	link := filepath.Join(dir, "link")
+
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks not supported")
+	}
+
+	got, err := NormalizePath(link)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != real {
+		t.Fatalf("expected symlink resolved to %q, got %q", real, got)
+	}
+}
+
+func TestNormalizePath_DuplicatePathsNormalizeSame(t *testing.T) {
+	dir := resolveDir(t, t.TempDir())
+	sub := filepath.Join(dir, "repo")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	orig, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(orig) })
+	os.Chdir(dir)
+
+	// These different representations should all normalize to the same path
+	inputs := []string{
+		sub,                                  // absolute
+		"repo",                               // relative
+		filepath.Join(dir, ".", "repo"),       // with dot
+		filepath.Join(dir, "repo", "..", "repo"), // with dotdot
+	}
+
+	var results []string
+	for _, in := range inputs {
+		got, err := NormalizePath(in)
+		if err != nil {
+			t.Fatalf("NormalizePath(%q): %v", in, err)
+		}
+		results = append(results, got)
+	}
+
+	for i := 1; i < len(results); i++ {
+		if results[i] != results[0] {
+			t.Errorf("input %q normalized to %q, expected %q", inputs[i], results[i], results[0])
+		}
+	}
+}
+
+func TestNormalizePath_NonExistentPath(t *testing.T) {
+	// Non-existent paths should still normalize (just skip EvalSymlinks)
+	got, err := NormalizePath("/tmp/does-not-exist-repolab-test-xyz")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !filepath.IsAbs(got) {
+		t.Fatalf("expected absolute path, got %q", got)
+	}
+}

@@ -3,10 +3,10 @@ package repo
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
-	igit "github.com/bdunn313/repolab/internal/git"
 	"github.com/bdunn313/repolab/internal/config"
+	igit "github.com/bdunn313/repolab/internal/git"
+	"github.com/bdunn313/repolab/internal/pathutil"
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 )
@@ -20,19 +20,7 @@ var addCmd = &cobra.Command{
 }
 
 func runAdd(cmd *cobra.Command, args []string) error {
-	path := args[0]
-
-	// Expand ~ in path
-	if len(path) > 1 && path[:2] == "~/" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("expanding home dir: %w", err)
-		}
-		path = filepath.Join(home, path[2:])
-	}
-
-	// Make absolute
-	absPath, err := filepath.Abs(path)
+	absPath, err := pathutil.NormalizePath(args[0])
 	if err != nil {
 		return fmt.Errorf("resolving path: %w", err)
 	}

@@ -3,9 +3,45 @@ package pathutil
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
+
+// NormalizePath expands ~ and resolves a path to an absolute, clean form.
+// If the path exists on disk, symlinks are resolved via filepath.EvalSymlinks.
+func NormalizePath(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", fmt.Errorf("path must not be empty")
+	}
+
+	// Expand ~ prefix
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("expanding home dir: %w", err)
+		}
+		if path == "~" {
+			path = home
+		} else {
+			path = filepath.Join(home, path[2:])
+		}
+	}
+
+	// Resolve to absolute
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolving absolute path: %w", err)
+	}
+
+	// Canonicalize symlinks when the path exists
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+
+	return filepath.Clean(abs), nil
+}
 
 // ValidateRelativePath validates an untrusted relative path.
 //
