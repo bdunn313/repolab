@@ -1,5 +1,7 @@
 # Custom Template Variables
 
+**Status:** Complete (March 6, 2026)
+
 ## Problem
 
 Templates currently have a fixed set of variables (`LabName`, `Date`, `Repos`, `Environments`).
@@ -231,3 +233,34 @@ Model: {{.Custom.Model}}
 - **{{.Name}}**: `./{{.WorktreePath}}`
 {{- end}}
 ```
+
+## Completion Summary
+
+Implemented custom template variables across the full stack:
+
+- **Meta + Validation** (`internal/template/`): Added `VarSpec` type with `Name`, `Description`,
+  `Type` (string/select), `Options`, and `Default` fields. Added `Variables []VarSpec` to `Meta`.
+  Validation in `readMeta` enforces: non-empty name/description, valid Go identifiers, no
+  duplicate names, valid type (string or select), select requires options, select default must
+  be one of the options.
+
+- **Vars + Rendering** (`internal/template/template.go`): Added `Custom map[string]string` to
+  `Vars`. Custom vars are accessible in templates as `{{.Custom.KeyName}}`. No changes needed
+  to rendering — `text/template` handles map access natively.
+
+- **Wizard + CLI** (`cmd/lab/create.go`): Added `--var key=value` repeatable flag. After
+  template selection, iterates `Meta.Variables` building huh input/select fields for variables
+  not provided via `--var`. In `--yes` mode, defaults are used without prompting. Flag values
+  and wizard responses are merged into `Custom` on the preview vars and `CreateOptions`.
+
+- **State Persistence** (`internal/lab/state.go`): Added `CustomVars map[string]string` to
+  `State` (yaml: `custom_vars,omitempty`). Values are written during `Create` and round-trip
+  through YAML correctly.
+
+- **Inheritance Merge** (`internal/template/template.go`): `MergeVariables(base, child)` merges
+  variable specs: base vars first (overridden by child when same name), then child-only vars
+  appended. Used in `collectCustomVars` when `tpl.Base` is set.
+
+- **Tests**: 14 new tests covering meta parsing with variables, all 6 validation error cases,
+  rendering with custom vars (both `Render` and `RenderFileToString`), merge behavior
+  (override, empty base, empty child), and state round-trip with/without custom vars.

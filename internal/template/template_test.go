@@ -1327,6 +1327,253 @@ func TestList_MalformedUserTemplate_EmbeddedStillListed(t *testing.T) {
 	}
 }
 
+// --- Custom template variables tests ---
+
+func TestReadMeta_WithVariables(t *testing.T) {
+	yaml := `name: custom
+description: template with vars
+worktree_dir: repos
+variables:
+  - name: ProjectName
+    description: "Project name"
+  - name: Model
+    description: "LLM model"
+    type: select
+    options: [claude, gpt4]
+    default: claude
+`
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	}
+	meta, err := readMeta(tplFS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.Variables) != 2 {
+		t.Fatalf("Variables: got %d, want 2", len(meta.Variables))
+	}
+	if meta.Variables[0].Name != "ProjectName" {
+		t.Errorf("Variables[0].Name: got %q, want ProjectName", meta.Variables[0].Name)
+	}
+	if meta.Variables[1].Type != "select" {
+		t.Errorf("Variables[1].Type: got %q, want select", meta.Variables[1].Type)
+	}
+	if len(meta.Variables[1].Options) != 2 {
+		t.Errorf("Variables[1].Options: got %d, want 2", len(meta.Variables[1].Options))
+	}
+	if meta.Variables[1].Default != "claude" {
+		t.Errorf("Variables[1].Default: got %q, want claude", meta.Variables[1].Default)
+	}
+}
+
+func TestReadMeta_RejectsVariableMissingName(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - description: "no name"
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "name is required") {
+		t.Fatalf("expected name required error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsVariableMissingDescription(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: Foo
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "description is required") {
+		t.Fatalf("expected description required error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsInvalidVariableName(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: "123bad"
+    description: "starts with digit"
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "not a valid identifier") {
+		t.Fatalf("expected invalid identifier error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsDuplicateVariableNames(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: Foo
+    description: first
+  - name: Foo
+    description: duplicate
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "duplicate variable name") {
+		t.Fatalf("expected duplicate variable error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsSelectWithoutOptions(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: Choice
+    description: pick one
+    type: select
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "requires at least one option") {
+		t.Fatalf("expected select requires options error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsSelectDefaultNotInOptions(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: Choice
+    description: pick one
+    type: select
+    options: [a, b]
+    default: c
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "not one of the options") {
+		t.Fatalf("expected default not in options error, got: %v", err)
+	}
+}
+
+func TestReadMeta_RejectsInvalidVariableType(t *testing.T) {
+	yaml := `name: t
+description: d
+worktree_dir: repos
+variables:
+  - name: V
+    description: d
+    type: boolean
+`
+	_, err := readMeta(fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: []byte(yaml)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "must be") {
+		t.Fatalf("expected type error, got: %v", err)
+	}
+}
+
+func TestRender_CustomVars(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{
+			Data: []byte("name: custom\ndescription: d\nworktree_dir: repos\nvariables:\n  - name: ProjectName\n    description: name\n"),
+		},
+		"README.md": &fstest.MapFile{
+			Data: []byte("# {{.Custom.ProjectName}}\nLab: {{.LabName}}\n"),
+		},
+	}
+	tpl := &Template{Meta: Meta{Name: "custom", WorktreeDir: "repos"}, FS: tplFS}
+	dest := t.TempDir()
+	vars := Vars{
+		LabName: "my-lab",
+		Custom:  map[string]string{"ProjectName": "MyProject"},
+	}
+	if err := Render(tpl, dest, vars); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dest, "README.md"))
+	if err != nil {
+		t.Fatalf("reading README.md: %v", err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "# MyProject") {
+		t.Errorf("expected custom var rendered, got: %s", content)
+	}
+	if !strings.Contains(content, "Lab: my-lab") {
+		t.Errorf("expected LabName rendered, got: %s", content)
+	}
+}
+
+func TestRenderFileToString_CustomVars(t *testing.T) {
+	tplFS := fstest.MapFS{
+		".repolab.tpl.yml": &fstest.MapFile{Data: validMetaYAML},
+		"AGENTS.md": &fstest.MapFile{
+			Data: []byte("Model: {{.Custom.Model}}\n"),
+		},
+	}
+	tpl := &Template{Meta: Meta{Name: "test", WorktreeDir: "repos"}, FS: tplFS}
+	result, err := RenderFileToString(tpl, "AGENTS.md", Vars{
+		Custom: map[string]string{"Model": "claude-opus"},
+	})
+	if err != nil {
+		t.Fatalf("RenderFileToString: %v", err)
+	}
+	if !strings.Contains(result, "Model: claude-opus") {
+		t.Errorf("expected custom var in rendered output, got: %q", result)
+	}
+}
+
+func TestMergeVariables_ChildOverridesBase(t *testing.T) {
+	base := []VarSpec{
+		{Name: "A", Description: "base A", Default: "1"},
+		{Name: "B", Description: "base B"},
+	}
+	child := []VarSpec{
+		{Name: "B", Description: "child B", Default: "2"},
+		{Name: "C", Description: "child C"},
+	}
+	merged := MergeVariables(base, child)
+	if len(merged) != 3 {
+		t.Fatalf("expected 3 merged vars, got %d", len(merged))
+	}
+	// Order: base vars first (A, B overridden by child), then child-only (C)
+	if merged[0].Name != "A" || merged[0].Description != "base A" {
+		t.Errorf("merged[0]: got %+v, want base A", merged[0])
+	}
+	if merged[1].Name != "B" || merged[1].Description != "child B" || merged[1].Default != "2" {
+		t.Errorf("merged[1]: got %+v, want child B with default 2", merged[1])
+	}
+	if merged[2].Name != "C" || merged[2].Description != "child C" {
+		t.Errorf("merged[2]: got %+v, want child C", merged[2])
+	}
+}
+
+func TestMergeVariables_EmptyBase(t *testing.T) {
+	child := []VarSpec{{Name: "X", Description: "x"}}
+	merged := MergeVariables(nil, child)
+	if len(merged) != 1 || merged[0].Name != "X" {
+		t.Errorf("expected child vars returned, got: %+v", merged)
+	}
+}
+
+func TestMergeVariables_EmptyChild(t *testing.T) {
+	base := []VarSpec{{Name: "X", Description: "x"}}
+	merged := MergeVariables(base, nil)
+	if len(merged) != 1 || merged[0].Name != "X" {
+		t.Errorf("expected base vars returned, got: %+v", merged)
+	}
+}
+
 func TestAbTestTemplate_MultiRepoVarsRendered(t *testing.T) {
 	// When a lab has multiple repos, all repo names must appear in the REPOS array
 	// of every script that embeds it via {{range}}.

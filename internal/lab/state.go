@@ -24,12 +24,13 @@ type RepoState struct {
 
 // State is the lab's persisted metadata file.
 type State struct {
-	Name         string      `yaml:"name"`
-	CreatedAt    time.Time   `yaml:"created_at"`
-	Template     string      `yaml:"template"`
-	WorktreeDir  string      `yaml:"worktree_dir,omitempty"`
-	Environments []string    `yaml:"environments,omitempty"`
-	Repos        []RepoState `yaml:"repos"`
+	Name         string            `yaml:"name"`
+	CreatedAt    time.Time         `yaml:"created_at"`
+	Template     string            `yaml:"template"`
+	WorktreeDir  string            `yaml:"worktree_dir,omitempty"`
+	Environments []string          `yaml:"environments,omitempty"`
+	CustomVars   map[string]string `yaml:"custom_vars,omitempty"`
+	Repos        []RepoState       `yaml:"repos"`
 }
 
 // StateFilePath returns the path to the state file inside the lab directory.

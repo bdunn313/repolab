@@ -34,10 +34,11 @@ func rollbackWorktrees(records []worktreeRecord) {
 
 // CreateOptions holds everything needed to create a lab.
 type CreateOptions struct {
-	Name      string
-	LabsDir   string
-	Template  *itemplate.Template
-	RepoPaths []string // absolute paths to repos
+	Name       string
+	LabsDir    string
+	Template   *itemplate.Template
+	RepoPaths  []string // absolute paths to repos
+	CustomVars map[string]string
 }
 
 // Create sets up a new lab: renders the template, creates worktrees, writes state.
@@ -120,6 +121,7 @@ func Create(opts CreateOptions) (string, error) {
 
 	// Render template into lab dir using the same var-building logic as preview.
 	vars := BuildVars(opts.Name, opts.RepoPaths, opts.Template)
+	vars.Custom = opts.CustomVars
 	if err := itemplate.Render(opts.Template, labDir, vars); err != nil {
 		cleanupAll()
 		return "", fmt.Errorf("rendering template: %w", err)
@@ -138,6 +140,7 @@ func Create(opts CreateOptions) (string, error) {
 		Template:     opts.Template.Meta.Name,
 		WorktreeDir:  opts.Template.Meta.WorktreeDir,
 		Environments: envNames,
+		CustomVars:   opts.CustomVars,
 		Repos:        repoStates,
 	}
 	if err := WriteState(labDir, state); err != nil {

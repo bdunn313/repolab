@@ -40,6 +40,17 @@ func PrintWarnings(warnings []Warning) {
 	}
 }
 
+// VarSpec describes a custom variable declared in a template's .repolab.tpl.yml.
+// Custom variables are prompted during lab creation and available in templates
+// as {{.Custom.Name}}.
+type VarSpec struct {
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description"`
+	Type        string   `yaml:"type,omitempty"`    // "string" (default) or "select"
+	Options     []string `yaml:"options,omitempty"`  // required when Type is "select"
+	Default     string   `yaml:"default,omitempty"`
+}
+
 // EnvSpec describes one environment in a multi-environment (A/B) template.
 // When a template declares Environments, a worktree is created for each repo
 // in each environment, placed under that environment's WorktreeDir.
@@ -61,6 +72,8 @@ type Meta struct {
 	// Environments defines multiple isolated environments (e.g. A/B testing).
 	// When set, WorktreeDir is ignored; each environment's WorktreeDir is used instead.
 	Environments []EnvSpec `yaml:"environments,omitempty"`
+	// Variables declares custom template variables prompted during lab creation.
+	Variables []VarSpec `yaml:"variables,omitempty"`
 }
 
 // Template represents a discovered lab template.
@@ -85,6 +98,9 @@ type Vars struct {
 	// Environments is populated when the template declares multiple environments.
 	// Each entry contains the environment name and its per-repo worktree info.
 	Environments []EnvVar
+	// Custom holds user-provided values for template-declared custom variables.
+	// Accessible in templates as {{.Custom.KeyName}}.
+	Custom map[string]string
 }
 
 // RepoVar is the per-repo info available in templates.
@@ -108,6 +124,45 @@ func NewVars(labName string, repos []RepoVar) Vars {
 		Date:    time.Now().Format(time.RFC3339),
 		Repos:   repos,
 	}
+}
+
+// MergeVariables merges base and child variable specs for inherited templates.
+// Child variables override base variables with the same name.
+// Order: base variables first, then child-only variables appended.
+func MergeVariables(base, child []VarSpec) []VarSpec {
+	if len(base) == 0 {
+		return child
+	}
+	if len(child) == 0 {
+		return base
+	}
+
+	childByName := make(map[string]VarSpec, len(child))
+	for _, v := range child {
+		childByName[v.Name] = v
+	}
+
+	var merged []VarSpec
+	usedChild := make(map[string]bool, len(child))
+
+	// Base variables first, overridden by child if same name
+	for _, bv := range base {
+		if cv, ok := childByName[bv.Name]; ok {
+			merged = append(merged, cv)
+			usedChild[bv.Name] = true
+		} else {
+			merged = append(merged, bv)
+		}
+	}
+
+	// Append child-only variables
+	for _, cv := range child {
+		if !usedChild[cv.Name] {
+			merged = append(merged, cv)
+		}
+	}
+
+	return merged
 }
 
 // List returns all available templates and any warnings from skipped user templates.

@@ -195,6 +195,58 @@ func TestWriteReadState_SingleEnvOmitsEnvironments(t *testing.T) {
 	}
 }
 
+func TestWriteReadState_CustomVarsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	want := &State{
+		Name:      "custom-lab",
+		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		Template:  "my-template",
+		CustomVars: map[string]string{
+			"ProjectName": "Foo",
+			"Model":       "claude",
+		},
+		Repos: []RepoState{
+			{Name: "r", Path: "/r", WorktreePath: "repos/r", Branch: "repolab/custom-lab/r"},
+		},
+	}
+
+	if err := WriteState(dir, want); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(got.CustomVars) != 2 {
+		t.Fatalf("CustomVars len: got %d, want 2", len(got.CustomVars))
+	}
+	if got.CustomVars["ProjectName"] != "Foo" {
+		t.Errorf("CustomVars[ProjectName]: got %q, want Foo", got.CustomVars["ProjectName"])
+	}
+	if got.CustomVars["Model"] != "claude" {
+		t.Errorf("CustomVars[Model]: got %q, want claude", got.CustomVars["Model"])
+	}
+}
+
+func TestWriteReadState_NoCustomVarsOmitted(t *testing.T) {
+	dir := t.TempDir()
+	state := &State{
+		Name:     "no-vars-lab",
+		Template: "multi-repo",
+		Repos:    []RepoState{{Name: "r", Path: "/r", WorktreePath: "repos/r", Branch: "repolab/no-vars-lab/r"}},
+	}
+	if err := WriteState(dir, state); err != nil {
+		t.Fatalf("WriteState: %v", err)
+	}
+	got, err := ReadState(dir)
+	if err != nil {
+		t.Fatalf("ReadState: %v", err)
+	}
+	if len(got.CustomVars) != 0 {
+		t.Errorf("expected no CustomVars, got: %v", got.CustomVars)
+	}
+}
+
 func TestWriteReadState_EmptyRepos(t *testing.T) {
 	dir := t.TempDir()
 	want := &State{

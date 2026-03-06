@@ -3,6 +3,7 @@ package lab
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/bdunn313/repolab/internal/config"
 	igit "github.com/bdunn313/repolab/internal/git"
@@ -24,6 +25,7 @@ func init() {
 	createCmd.Flags().StringP("repos", "r", "", "comma-separated list of repo names to include (bypasses interactive selection)")
 	createCmd.Flags().StringP("template", "t", "", "template name to use (bypasses interactive selection)")
 	createCmd.Flags().Bool("yes", false, "skip confirmation prompt")
+	createCmd.Flags().StringArray("var", nil, "set custom template variable (key=value, repeatable)")
 }
 
 // resolveRepos matches the comma-separated repo names from --repos against the
@@ -133,14 +135,23 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	varFlags, _ := cmd.Flags().GetStringArray("var")
+
 	// Resolve selected template (populates Base for inherited templates)
 	selectedTpl, _, err := itemplate.FindByName(selectedTplName, cfg.TemplatesDir)
 	if err != nil {
 		return fmt.Errorf("loading template: %w", err)
 	}
 
+	// Collect custom variable values
+	customVars, err := collectCustomVars(selectedTpl, varFlags, yesFlag)
+	if err != nil {
+		return err
+	}
+
 	// Build preview vars using the same logic as lab creation (handles multi-env).
 	previewVars := ilab.BuildVars(labName, selectedRepoPaths, selectedTpl)
+	previewVars.Custom = customVars
 
 	agentsMD, err := itemplate.RenderFileToString(selectedTpl, "AGENTS.md", previewVars)
 	if err != nil {
@@ -176,10 +187,11 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	// Create the lab
 	fmt.Printf("\nCreating lab %q...\n", labName)
 	labDir, err := ilab.Create(ilab.CreateOptions{
-		Name:      labName,
-		LabsDir:   cfg.LabsDir,
-		Template:  selectedTpl,
-		RepoPaths: selectedRepoPaths,
+		Name:       labName,
+		LabsDir:    cfg.LabsDir,
+		Template:   selectedTpl,
+		RepoPaths:  selectedRepoPaths,
+		CustomVars: customVars,
 	})
 	if err != nil {
 		return err
@@ -191,4 +203,99 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  cd %s\n", labDir)
 
 	return nil
+}
+
+// parseVarFlags parses --var key=value flags into a map.
+func parseVarFlags(flags []string) (map[string]string, error) {
+	result := make(map[string]string, len(flags))
+	for _, f := range flags {
+		parts := strings.SplitN(f, "=", 2)
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("invalid --var format %q: expected key=value", f)
+		}
+		result[parts[0]] = parts[1]
+	}
+	return result, nil
+}
+
+// collectCustomVars gathers values for template-declared custom variables.
+// Values come from --var flags first, then interactive prompts (unless --yes).
+// In --yes mode, defaults are used; variables without defaults produce an error.
+func collectCustomVars(tpl *itemplate.Template, varFlags []string, yesMode bool) (map[string]string, error) {
+	// Resolve variables (with inheritance merge if applicable)
+	varSpecs := tpl.Meta.Variables
+	if tpl.Base != nil {
+		varSpecs = itemplate.MergeVariables(tpl.Base.Meta.Variables, varSpecs)
+	}
+
+	if len(varSpecs) == 0 {
+		return nil, nil
+	}
+
+	flagVals, err := parseVarFlags(varFlags)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make(map[string]string, len(varSpecs))
+
+	// Pre-fill from flags and defaults
+	for _, spec := range varSpecs {
+		if v, ok := flagVals[spec.Name]; ok {
+			result[spec.Name] = v
+		} else if yesMode {
+			result[spec.Name] = spec.Default
+		}
+	}
+
+	// In --yes mode, we're done (defaults applied above)
+	if yesMode {
+		return result, nil
+	}
+
+	// Build interactive prompts for variables not provided via --var
+	var fields []huh.Field
+	// We need stable pointers for huh values — allocate one string per variable
+	vals := make([]string, len(varSpecs))
+	needsPrompt := make([]int, 0)
+
+	for i, spec := range varSpecs {
+		if _, ok := flagVals[spec.Name]; ok {
+			continue // already provided via --var
+		}
+		vals[i] = spec.Default
+		needsPrompt = append(needsPrompt, i)
+
+		typ := spec.Type
+		if typ == "" {
+			typ = "string"
+		}
+
+		switch typ {
+		case "select":
+			opts := make([]huh.Option[string], 0, len(spec.Options))
+			for _, o := range spec.Options {
+				opts = append(opts, huh.NewOption(o, o))
+			}
+			fields = append(fields, huh.NewSelect[string]().
+				Title(spec.Description).
+				Options(opts...).
+				Value(&vals[i]))
+		default: // "string"
+			fields = append(fields, huh.NewInput().
+				Title(spec.Description).
+				Value(&vals[i]))
+		}
+	}
+
+	if len(fields) > 0 {
+		if err := huh.NewForm(huh.NewGroup(fields...)).Run(); err != nil {
+			return nil, err
+		}
+		for _, idx := range needsPrompt {
+			result[varSpecs[idx].Name] = vals[idx]
+		}
+	}
+
+	return result, nil
 }
