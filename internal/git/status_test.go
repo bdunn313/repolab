@@ -2,20 +2,20 @@ package git
 
 import "testing"
 
-func TestParsePortelain_clean(t *testing.T) {
-	if parsePortelain("") {
+func TestParsePorcelain_clean(t *testing.T) {
+	if parsePorcelain("") {
 		t.Error("expected false for empty output")
 	}
-	if parsePortelain("   \n") {
+	if parsePorcelain("   \n") {
 		t.Error("expected false for whitespace-only output")
 	}
 }
 
-func TestParsePortelain_dirty(t *testing.T) {
-	if !parsePortelain(" M file.go\n?? new.go\n") {
+func TestParsePorcelain_dirty(t *testing.T) {
+	if !parsePorcelain(" M file.go\n?? new.go\n") {
 		t.Error("expected true for non-empty porcelain output")
 	}
-	if !parsePortelain("M  staged.go") {
+	if !parsePorcelain("M  staged.go") {
 		t.Error("expected true for single modified file")
 	}
 }

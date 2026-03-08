@@ -28,7 +28,7 @@ func HasUncommittedChanges(worktreePath string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("git status failed in %s: %w", worktreePath, err)
 	}
-	return parsePortelain(string(out)), nil
+	return parsePorcelain(string(out)), nil
 }
 
 // HasUpstream reports whether branch has a remote tracking ref configured.
@@ -116,8 +116,8 @@ func CheckWorktree(repoPath, worktreePath, branch string) (WorktreeStatus, error
 	return s, nil
 }
 
-// parsePortelain returns true when output from git status --porcelain is non-empty.
-func parsePortelain(out string) bool {
+// parsePorcelain returns true when output from git status --porcelain is non-empty.
+func parsePorcelain(out string) bool {
 	return len(strings.TrimSpace(out)) > 0
 }
 
