@@ -352,3 +352,30 @@ Summaries of completed implementation sessions.
 - Replaced inline preview var construction in `cmd/lab/create.go` with `ilab.BuildVars`, fixing the bug where multi-env templates always rendered with single-env semantics
 - Updated `internal/lab/lab.go` Create to use `BuildVars`, removing duplicated variables and ensuring create and preview can never drift
 - 3 tests in `internal/lab/vars_test.go`: single-env, multi-env, and parity test
+
+---
+
+## Normalize Init Repo Paths (`normalize-init-repo-paths.md`)
+
+**Ask:** Ensure `repolab init` normalizes repo paths the same way `config repo add` does, eliminating relative/inconsistent entries.
+
+**Done:**
+- Added `pathutil.NormalizePath()` shared helper — expands `~`, resolves to absolute via `filepath.Abs`, canonicalizes symlinks via `filepath.EvalSymlinks` when path exists
+- Both `cmd/init.go` and `cmd/config/repo/add.go` now use this function for consistent path storage
+- Init gained duplicate detection: repos already in config (including those added in the same session) are skipped with a message
+- Labs and templates directory paths entered during init are also normalized
+- Tests cover empty input, relative→absolute, tilde expansion, symlink resolution, duplicate normalization, and non-existent paths
+
+---
+
+## Custom Template Variables (`custom-template-variables.md`)
+
+**Ask:** Allow templates to declare custom variables in `.repolab.tpl.yml` that are prompted during `lab create` and available in template rendering.
+
+**Done:**
+- Added `VarSpec` type (`Name`, `Description`, `Type` string/select, `Options`, `Default`) and `Variables []VarSpec` to `Meta` with validation in `readMeta`
+- Added `Custom map[string]string` to `Vars`, accessible in templates as `{{.Custom.KeyName}}`
+- Added `--var key=value` repeatable flag and huh input/select wizard prompts in `cmd/lab/create.go`; `--yes` mode uses defaults
+- Added `CustomVars map[string]string` to `State` for persistence in `.repolab.yml`
+- Added `MergeVariables(base, child)` for inherited template variable merging
+- 14 new tests covering meta parsing, all 6 validation cases, rendering, merge behavior, and state round-trip
