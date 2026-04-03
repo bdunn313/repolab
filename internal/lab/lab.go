@@ -34,11 +34,12 @@ func rollbackWorktrees(records []worktreeRecord) {
 
 // CreateOptions holds everything needed to create a lab.
 type CreateOptions struct {
-	Name       string
-	LabsDir    string
-	Template   *itemplate.Template
-	RepoPaths  []string // absolute paths to repos
-	CustomVars map[string]string
+	Name         string
+	LabsDir      string
+	Template     *itemplate.Template
+	RepoPaths    []string // absolute paths to repos
+	CustomVars   map[string]string
+	BranchFormat string // Go template for branch names; empty = default
 }
 
 // Create sets up a new lab: renders the template, creates worktrees, writes state.
@@ -61,6 +62,9 @@ func Create(opts CreateOptions) (string, error) {
 		_ = os.RemoveAll(labDir)
 	}
 
+	// Resolve branch format: explicit option > default.
+	branchFormat := opts.BranchFormat
+
 	// Create worktrees and build repo state — two modes: single-env and multi-env (A/B).
 	var repoStates []RepoState
 
@@ -75,7 +79,11 @@ func Create(opts CreateOptions) (string, error) {
 					cleanupAll()
 					return "", fmt.Errorf("invalid worktree path for %s in env %s: %w", name, env.Name, err)
 				}
-				branch := igit.EnvBranchName(opts.Name, env.Name, name)
+				branch, err := igit.FormatBranch(branchFormat, opts.Name, name, env.Name, opts.CustomVars)
+				if err != nil {
+					cleanupAll()
+					return "", fmt.Errorf("formatting branch for %s in env %s: %w", name, env.Name, err)
+				}
 
 				repoStates = append(repoStates, RepoState{
 					Name:         name,
@@ -102,7 +110,11 @@ func Create(opts CreateOptions) (string, error) {
 				cleanupAll()
 				return "", fmt.Errorf("invalid worktree path for %s: %w", name, err)
 			}
-			branch := igit.BranchName(opts.Name, name)
+			branch, err := igit.FormatBranch(branchFormat, opts.Name, name, "", opts.CustomVars)
+			if err != nil {
+				cleanupAll()
+				return "", fmt.Errorf("formatting branch for %s: %w", name, err)
+			}
 
 			repoStates = append(repoStates, RepoState{
 				Name:         name,
@@ -120,7 +132,7 @@ func Create(opts CreateOptions) (string, error) {
 	}
 
 	// Render template into lab dir using the same var-building logic as preview.
-	vars := BuildVars(opts.Name, opts.RepoPaths, opts.Template)
+	vars := BuildVars(opts.Name, opts.RepoPaths, opts.Template, branchFormat, opts.CustomVars)
 	vars.Custom = opts.CustomVars
 	if err := itemplate.Render(opts.Template, labDir, vars); err != nil {
 		cleanupAll()
@@ -138,6 +150,7 @@ func Create(opts CreateOptions) (string, error) {
 		Name:         opts.Name,
 		CreatedAt:    time.Now(),
 		Template:     opts.Template.Meta.Name,
+		BranchFormat: branchFormat,
 		WorktreeDir:  opts.Template.Meta.WorktreeDir,
 		Environments: envNames,
 		CustomVars:   opts.CustomVars,
@@ -353,7 +366,10 @@ func AddRepo(opts AddRepoOptions) error {
 			if err != nil {
 				return fmt.Errorf("invalid worktree path for %s in env %s: %w", name, envName, err)
 			}
-			branch := igit.EnvBranchName(state.Name, envName, name)
+			branch, err := igit.FormatBranch(state.BranchFormat, state.Name, name, envName, state.CustomVars)
+			if err != nil {
+				return fmt.Errorf("formatting branch for %s in env %s: %w", name, envName, err)
+			}
 			mutations = append(mutations, addMutation{
 				repoState: RepoState{
 					Name:         name,
@@ -380,7 +396,10 @@ func AddRepo(opts AddRepoOptions) error {
 		if err != nil {
 			return fmt.Errorf("invalid worktree path for %s: %w", name, err)
 		}
-		branch := igit.BranchName(state.Name, name)
+		branch, err := igit.FormatBranch(state.BranchFormat, state.Name, name, "", state.CustomVars)
+		if err != nil {
+			return fmt.Errorf("formatting branch for %s: %w", name, err)
+		}
 		mutations = append(mutations, addMutation{
 			repoState: RepoState{
 				Name:         name,

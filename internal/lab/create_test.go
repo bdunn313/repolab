@@ -116,9 +116,9 @@ func TestCreate_SingleEnv_WritesStateAndWorktrees(t *testing.T) {
 		t.Fatalf("state.Repos: got %d entries, want 2", len(state.Repos))
 	}
 
-	// Each repo entry must use the BranchName pattern and have a WorktreePath.
+	// Each repo entry must use the default branch format (lab name) and have a WorktreePath.
 	for _, rs := range state.Repos {
-		wantBranch := "repolab/test-lab/" + rs.Name
+		wantBranch := "test-lab"
 		if rs.Branch != wantBranch {
 			t.Errorf("repo %s branch: got %q, want %q", rs.Name, rs.Branch, wantBranch)
 		}

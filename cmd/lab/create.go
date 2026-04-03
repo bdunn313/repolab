@@ -24,6 +24,7 @@ var createCmd = &cobra.Command{
 func init() {
 	createCmd.Flags().StringP("repos", "r", "", "comma-separated list of repo names to include (bypasses interactive selection)")
 	createCmd.Flags().StringP("template", "t", "", "template name to use (bypasses interactive selection)")
+	createCmd.Flags().String("branch", "", "branch name template (overrides config branch_format)")
 	createCmd.Flags().Bool("yes", false, "skip confirmation prompt")
 	createCmd.Flags().StringArray("var", nil, "set custom template variable (key=value, repeatable)")
 }
@@ -47,6 +48,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 
 	reposFlag, _ := cmd.Flags().GetString("repos")
 	templateFlag, _ := cmd.Flags().GetString("template")
+	branchFlag, _ := cmd.Flags().GetString("branch")
 	yesFlag, _ := cmd.Flags().GetBool("yes")
 
 	// Determine lab name
@@ -149,8 +151,14 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Resolve branch format: --branch flag > config > default.
+	branchFormat := branchFlag
+	if branchFormat == "" {
+		branchFormat = cfg.BranchFormat
+	}
+
 	// Build preview vars using the same logic as lab creation (handles multi-env).
-	previewVars := ilab.BuildVars(labName, selectedRepoPaths, selectedTpl)
+	previewVars := ilab.BuildVars(labName, selectedRepoPaths, selectedTpl, branchFormat, customVars)
 	previewVars.Custom = customVars
 
 	agentsMD, err := itemplate.RenderFileToString(selectedTpl, "AGENTS.md", previewVars)
@@ -187,11 +195,12 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	// Create the lab
 	fmt.Printf("\nCreating lab %q...\n", labName)
 	labDir, err := ilab.Create(ilab.CreateOptions{
-		Name:       labName,
-		LabsDir:    cfg.LabsDir,
-		Template:   selectedTpl,
-		RepoPaths:  selectedRepoPaths,
-		CustomVars: customVars,
+		Name:         labName,
+		LabsDir:      cfg.LabsDir,
+		Template:     selectedTpl,
+		RepoPaths:    selectedRepoPaths,
+		CustomVars:   customVars,
+		BranchFormat: branchFormat,
 	})
 	if err != nil {
 		return err

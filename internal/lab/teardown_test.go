@@ -107,7 +107,7 @@ func TestTeardown_Force_RemovesLabDir(t *testing.T) {
 			Name:         repoName,
 			Path:         repoDir,
 			WorktreePath: filepath.Join("repos", repoName),
-			Branch:       igit.BranchName("force-test", repoName),
+			Branch:       "repolab/force-test/" + repoName,
 		}},
 	}
 	if err := WriteState(labDir, state); err != nil {

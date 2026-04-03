@@ -207,7 +207,7 @@ func TestAddRepo_SingleEnv_AppendsRepo(t *testing.T) {
 		t.Fatalf("repoB (path %s) not found in state after AddRepo", repoB)
 	}
 
-	wantBranch := "repolab/add-lab/" + added.Name
+	wantBranch := "add-lab"
 	if added.Branch != wantBranch {
 		t.Errorf("added repo Branch: got %q, want %q", added.Branch, wantBranch)
 	}
@@ -277,8 +277,6 @@ func TestAddRepo_MultiEnv_CreatesWorktreePerEnv(t *testing.T) {
 		t.Fatalf("expected 4 repo entries (2 repos × 2 envs), got %d", len(state.Repos))
 	}
 
-	repoBName := filepath.Base(repoB)
-
 	// Check that each environment has a correct entry for repoB.
 	for _, envName := range []string{"a", "b"} {
 		var found *RepoState
@@ -292,7 +290,7 @@ func TestAddRepo_MultiEnv_CreatesWorktreePerEnv(t *testing.T) {
 			t.Fatalf("repoB entry for env %q not found in state", envName)
 		}
 
-		wantBranch := "repolab/ab-add/" + envName + "/" + repoBName
+		wantBranch := "ab-add/" + envName
 		if found.Branch != wantBranch {
 			t.Errorf("env %s: Branch got %q, want %q", envName, found.Branch, wantBranch)
 		}

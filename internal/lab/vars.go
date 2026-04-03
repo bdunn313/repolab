@@ -14,19 +14,23 @@ import (
 // This is the single source of truth for preview rendering and lab creation,
 // ensuring parity between the AGENTS.md preview shown during `lab create`
 // and the files actually produced.
-func BuildVars(labName string, repoPaths []string, tpl *itemplate.Template) itemplate.Vars {
+func BuildVars(labName string, repoPaths []string, tpl *itemplate.Template, branchFormat string, customVars map[string]string) itemplate.Vars {
 	if len(tpl.Meta.Environments) > 0 {
-		return buildMultiEnvVars(labName, repoPaths, tpl)
+		return buildMultiEnvVars(labName, repoPaths, tpl, branchFormat, customVars)
 	}
-	return buildSingleEnvVars(labName, repoPaths, tpl)
+	return buildSingleEnvVars(labName, repoPaths, tpl, branchFormat, customVars)
 }
 
-func buildSingleEnvVars(labName string, repoPaths []string, tpl *itemplate.Template) itemplate.Vars {
+func buildSingleEnvVars(labName string, repoPaths []string, tpl *itemplate.Template, branchFormat string, customVars map[string]string) itemplate.Vars {
 	repos := make([]itemplate.RepoVar, 0, len(repoPaths))
 	for _, repoPath := range repoPaths {
 		name := igit.RepoName(repoPath)
 		worktreeRelPath := filepath.Clean(filepath.Join(tpl.Meta.WorktreeDir, name))
-		branch := igit.BranchName(labName, name)
+		branch, err := igit.FormatBranch(branchFormat, labName, name, "", customVars)
+		if err != nil {
+			// Fall back to lab name if format fails (shouldn't happen with validated input).
+			branch = labName
+		}
 		repos = append(repos, itemplate.RepoVar{
 			Name:         name,
 			Path:         repoPath,
@@ -37,14 +41,17 @@ func buildSingleEnvVars(labName string, repoPaths []string, tpl *itemplate.Templ
 	return itemplate.NewVars(labName, repos)
 }
 
-func buildMultiEnvVars(labName string, repoPaths []string, tpl *itemplate.Template) itemplate.Vars {
+func buildMultiEnvVars(labName string, repoPaths []string, tpl *itemplate.Template, branchFormat string, customVars map[string]string) itemplate.Vars {
 	envVars := make([]itemplate.EnvVar, 0, len(tpl.Meta.Environments))
 	for _, env := range tpl.Meta.Environments {
 		envRepos := make([]itemplate.RepoVar, 0, len(repoPaths))
 		for _, repoPath := range repoPaths {
 			name := igit.RepoName(repoPath)
 			worktreeRelPath := filepath.Clean(filepath.Join(env.WorktreeDir, name))
-			branch := igit.EnvBranchName(labName, env.Name, name)
+			branch, err := igit.FormatBranch(branchFormat, labName, name, env.Name, customVars)
+			if err != nil {
+				branch = labName + "/" + env.Name
+			}
 			envRepos = append(envRepos, itemplate.RepoVar{
 				Name:         name,
 				Path:         repoPath,

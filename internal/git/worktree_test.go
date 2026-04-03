@@ -73,31 +73,83 @@ func TestValidateLabName(t *testing.T) {
 	}
 }
 
-func TestBranchName(t *testing.T) {
-	cases := []struct{ lab, repo, want string }{
-		{"my-lab", "repo-a", "repolab/my-lab/repo-a"},
-		{"lab-with-dashes", "my-repo", "repolab/lab-with-dashes/my-repo"},
-		{"x", "y", "repolab/x/y"},
+func TestFormatBranch(t *testing.T) {
+	cases := []struct {
+		name       string
+		format     string
+		labName    string
+		repoName   string
+		envName    string
+		customVars map[string]string
+		want       string
+		wantErr    bool
+	}{
+		{
+			name:    "default format uses lab name",
+			format:  "",
+			labName: "my-lab",
+			want:    "my-lab",
+		},
+		{
+			name:    "custom prefix",
+			format:  "feat/{{.LabName}}",
+			labName: "my-lab",
+			want:    "feat/my-lab",
+		},
+		{
+			name:     "env suffix appended for multi-env",
+			format:   "feat/{{.LabName}}",
+			labName:  "my-lab",
+			envName:  "a",
+			want:     "feat/my-lab/a",
+		},
+		{
+			name:    "literal string (no template vars)",
+			format:  "fix/JIRA-1234",
+			labName: "my-lab",
+			want:    "fix/JIRA-1234",
+		},
+		{
+			name:     "repo name in format",
+			format:   "{{.LabName}}/{{.RepoName}}",
+			labName:  "my-lab",
+			repoName: "repo-a",
+			want:     "my-lab/repo-a",
+		},
+		{
+			name:       "custom vars in format",
+			format:     "feat/{{.Custom.ticket}}",
+			labName:    "my-lab",
+			customVars: map[string]string{"ticket": "JIRA-42"},
+			want:       "feat/JIRA-42",
+		},
+		{
+			name:    "invalid template syntax",
+			format:  "{{.BadTemplate",
+			labName: "x",
+			wantErr: true,
+		},
 	}
 	for _, tc := range cases {
-		if got := BranchName(tc.lab, tc.repo); got != tc.want {
-			t.Errorf("BranchName(%q, %q) = %q, want %q", tc.lab, tc.repo, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := FormatBranch(tc.format, tc.labName, tc.repoName, tc.envName, tc.customVars)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("expected error, got %q", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("FormatBranch(%q, %q, %q, %q) = %q, want %q",
+					tc.format, tc.labName, tc.repoName, tc.envName, got, tc.want)
+			}
+		})
 	}
 }
 
-func TestEnvBranchName(t *testing.T) {
-	cases := []struct{ lab, env, repo, want string }{
-		{"my-lab", "a", "repo-x", "repolab/my-lab/a/repo-x"},
-		{"lab", "env-a", "svc", "repolab/lab/env-a/svc"},
-		{"x", "b", "y", "repolab/x/b/y"},
-	}
-	for _, tc := range cases {
-		if got := EnvBranchName(tc.lab, tc.env, tc.repo); got != tc.want {
-			t.Errorf("EnvBranchName(%q, %q, %q) = %q, want %q", tc.lab, tc.env, tc.repo, got, tc.want)
-		}
-	}
-}
 
 func TestRepoName(t *testing.T) {
 	cases := []struct{ path, want string }{

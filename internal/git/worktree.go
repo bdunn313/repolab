@@ -3,11 +3,13 @@
 package git
 
 import (
+	"bytes"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"text/template"
 )
 
 var validLabName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
@@ -81,13 +83,63 @@ func DeleteBranch(repoPath, branch string) error {
 	return nil
 }
 
-// BranchName returns the standardized branch name for a lab/repo pair.
-func BranchName(labName, repoName string) string {
-	return fmt.Sprintf("repolab/%s/%s", labName, repoName)
+// DefaultBranchFormat is used when no branch_format is configured.
+const DefaultBranchFormat = "{{.LabName}}"
+
+// branchVars are the variables available in branch format templates.
+type branchVars struct {
+	LabName  string
+	RepoName string
+	EnvName  string
+	Date     string
+	Custom   map[string]string
 }
 
-// EnvBranchName returns the standardized branch name for a lab/environment/repo combination.
-// Used by multi-environment (A/B) templates where each environment gets its own branch.
-func EnvBranchName(labName, envName, repoName string) string {
-	return fmt.Sprintf("repolab/%s/%s/%s", labName, envName, repoName)
+// FormatBranch executes format as a Go text/template with the given context variables
+// and returns the resolved branch name. If envName is non-empty, it is appended as a
+// /<envName> suffix. The result is validated as a legal git branch name.
+func FormatBranch(format, labName, repoName, envName string, customVars map[string]string) (string, error) {
+	if format == "" {
+		format = DefaultBranchFormat
+	}
+
+	tmpl, err := template.New("branch").Parse(format)
+	if err != nil {
+		return "", fmt.Errorf("parsing branch format %q: %w", format, err)
+	}
+
+	vars := branchVars{
+		LabName:  labName,
+		RepoName: repoName,
+		EnvName:  envName,
+		Date:     "", // populated at lab creation time if needed
+		Custom:   customVars,
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, vars); err != nil {
+		return "", fmt.Errorf("executing branch format %q: %w", format, err)
+	}
+
+	branch := buf.String()
+	if envName != "" {
+		branch += "/" + envName
+	}
+
+	if err := ValidateBranchName(branch); err != nil {
+		return "", err
+	}
+
+	return branch, nil
 }
+
+// ValidateBranchName checks that branch is a legal git branch name using
+// git check-ref-format.
+func ValidateBranchName(branch string) error {
+	cmd := exec.Command("git", "check-ref-format", "--branch", branch)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("invalid branch name %q: %s", branch, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+

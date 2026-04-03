@@ -24,6 +24,7 @@ type RepoEntry struct {
 type Config struct {
 	LabsDir      string      `mapstructure:"labs_dir"`
 	TemplatesDir string      `mapstructure:"templates_dir"`
+	BranchFormat string      `mapstructure:"branch_format"`
 	Repos        []RepoEntry `mapstructure:"repos"`
 }
 
@@ -92,6 +93,9 @@ func saveToDir(cfg *Config, cfgDir string) error {
 	v := viper.New()
 	v.Set("labs_dir", cfg.LabsDir)
 	v.Set("templates_dir", cfg.TemplatesDir)
+	if cfg.BranchFormat != "" {
+		v.Set("branch_format", cfg.BranchFormat)
+	}
 	v.Set("repos", cfg.Repos)
 
 	cfgPath := filepath.Join(cfgDir, configFileName+"."+configFileType)

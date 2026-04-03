@@ -16,7 +16,7 @@ func TestBuildVars_SingleEnv_PopulatesRepos(t *testing.T) {
 		FS: fstest.MapFS{},
 	}
 
-	vars := BuildVars("my-lab", []string{"/path/to/alpha", "/path/to/beta"}, tpl)
+	vars := BuildVars("my-lab", []string{"/path/to/alpha", "/path/to/beta"}, tpl, "", nil)
 
 	if vars.LabName != "my-lab" {
 		t.Errorf("LabName: got %q, want %q", vars.LabName, "my-lab")
@@ -35,8 +35,8 @@ func TestBuildVars_SingleEnv_PopulatesRepos(t *testing.T) {
 	if r.WorktreePath != "repos/alpha" {
 		t.Errorf("Repos[0].WorktreePath: got %q, want %q", r.WorktreePath, "repos/alpha")
 	}
-	if r.Branch != "repolab/my-lab/alpha" {
-		t.Errorf("Repos[0].Branch: got %q, want %q", r.Branch, "repolab/my-lab/alpha")
+	if r.Branch != "my-lab" {
+		t.Errorf("Repos[0].Branch: got %q, want %q", r.Branch, "my-lab")
 	}
 
 	r = vars.Repos[1]
@@ -57,7 +57,7 @@ func TestBuildVars_MultiEnv_PopulatesEnvironments(t *testing.T) {
 		FS: fstest.MapFS{},
 	}
 
-	vars := BuildVars("ab-lab", []string{"/path/to/alpha", "/path/to/beta"}, tpl)
+	vars := BuildVars("ab-lab", []string{"/path/to/alpha", "/path/to/beta"}, tpl, "", nil)
 
 	if vars.LabName != "ab-lab" {
 		t.Errorf("LabName: got %q, want %q", vars.LabName, "ab-lab")
@@ -80,8 +80,8 @@ func TestBuildVars_MultiEnv_PopulatesEnvironments(t *testing.T) {
 	if envA.Repos[0].WorktreePath != "env-a/repos/alpha" {
 		t.Errorf("env a alpha WorktreePath: got %q, want %q", envA.Repos[0].WorktreePath, "env-a/repos/alpha")
 	}
-	if envA.Repos[0].Branch != "repolab/ab-lab/a/alpha" {
-		t.Errorf("env a alpha Branch: got %q, want %q", envA.Repos[0].Branch, "repolab/ab-lab/a/alpha")
+	if envA.Repos[0].Branch != "ab-lab/a" {
+		t.Errorf("env a alpha Branch: got %q, want %q", envA.Repos[0].Branch, "ab-lab/a")
 	}
 
 	// Check environment "b"
@@ -92,8 +92,8 @@ func TestBuildVars_MultiEnv_PopulatesEnvironments(t *testing.T) {
 	if envB.Repos[0].WorktreePath != "env-b/repos/alpha" {
 		t.Errorf("env b alpha WorktreePath: got %q, want %q", envB.Repos[0].WorktreePath, "env-b/repos/alpha")
 	}
-	if envB.Repos[0].Branch != "repolab/ab-lab/b/alpha" {
-		t.Errorf("env b alpha Branch: got %q, want %q", envB.Repos[0].Branch, "repolab/ab-lab/b/alpha")
+	if envB.Repos[0].Branch != "ab-lab/b" {
+		t.Errorf("env b alpha Branch: got %q, want %q", envB.Repos[0].Branch, "ab-lab/b")
 	}
 }
 
@@ -103,7 +103,7 @@ func TestBuildVars_MultiEnv_MatchesCreateVars(t *testing.T) {
 	tpl := multiEnvTemplate()
 	repoPaths := []string{"/repos/foo", "/repos/bar"}
 
-	vars := BuildVars("parity-lab", repoPaths, tpl)
+	vars := BuildVars("parity-lab", repoPaths, tpl, "", nil)
 
 	// Multi-env: Repos must be empty, Environments must be populated.
 	if len(vars.Repos) != 0 {

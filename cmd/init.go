@@ -26,6 +26,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	labsDir := cfg.LabsDir
 	templatesDir := cfg.TemplatesDir
+	branchFormat := cfg.BranchFormat
 
 	fmt.Println("Welcome to repolab! Let's set things up.")
 	fmt.Println()
@@ -40,6 +41,10 @@ func runInit(cmd *cobra.Command, args []string) error {
 				Title("Templates directory").
 				Description("Where custom templates are stored").
 				Value(&templatesDir),
+			huh.NewInput().
+				Title("Branch format (optional)").
+				Description("Go template for branch names, e.g. feat/{{.LabName}} (leave blank for default)").
+				Value(&branchFormat),
 		),
 	).Run()
 	if err != nil {
@@ -60,6 +65,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	cfg.LabsDir = labsDir
 	cfg.TemplatesDir = templatesDir
+	cfg.BranchFormat = branchFormat
 
 	// Repo registration
 	addMore := true

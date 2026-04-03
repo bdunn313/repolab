@@ -27,6 +27,7 @@ type State struct {
 	Name         string            `yaml:"name"`
 	CreatedAt    time.Time         `yaml:"created_at"`
 	Template     string            `yaml:"template"`
+	BranchFormat string            `yaml:"branch_format,omitempty"`
 	WorktreeDir  string            `yaml:"worktree_dir,omitempty"`
 	Environments []string          `yaml:"environments,omitempty"`
 	CustomVars   map[string]string `yaml:"custom_vars,omitempty"`
