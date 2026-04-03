@@ -83,7 +83,7 @@ repos:
 | File | Topic |
 |---|---|
 | `specs/completed.md` | Summaries of all completed implementation sessions |
-| `specs/fix-add-repo-multi-env.md` | Bug: `add-repo` creates wrong branches/worktrees on A/B labs |
+| `specs/release-management.md` | GoReleaser + GitHub Actions release pipeline |
 
 ## Build & run
 

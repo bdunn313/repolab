@@ -379,3 +379,16 @@ Summaries of completed implementation sessions.
 - Added `CustomVars map[string]string` to `State` for persistence in `.repolab.yml`
 - Added `MergeVariables(base, child)` for inherited template variable merging
 - 14 new tests covering meta parsing, all 6 validation cases, rendering, merge behavior, and state round-trip
+
+---
+
+## Configurable Branch Naming (`configurable-branch-naming.md`)
+
+**Ask:** Replace hardcoded `repolab/<lab>/<repo>` branch naming with a configurable `branch_format` template, letting users align branches with team conventions (Jira tickets, descriptive prefixes, etc.).
+
+**Done:**
+- Replaced `BranchName` and `EnvBranchName` with `FormatBranch(format, labName, repoName, envName, customVars)` in `internal/git/worktree.go`; executes format as `text/template`, appends `/<envName>` for multi-env labs
+- Added `BranchFormat` field to `Config` (`internal/config/config.go`) and `State` (`internal/lab/state.go`)
+- Added `--branch` flag to `lab create` (`cmd/lab/create.go`); resolution order: `--branch` flag > `config.BranchFormat` > default (`{{.LabName}}`)
+- Updated `Create` and `AddRepo` in `internal/lab/lab.go` and `BuildVars` in `internal/lab/vars.go` to use `FormatBranch`
+- Updated tests in `worktree_test.go`, `vars_test.go`, and `create_test.go` for format-based branch naming
