@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var version = "dev"
+
 var rootCmd = &cobra.Command{
 	Use:   "repolab",
 	Short: "Spin up isolated multi-repo lab environments",
@@ -23,6 +25,7 @@ func Execute() {
 }
 
 func init() {
+	rootCmd.Version = version
 	rootCmd.AddCommand(initCmd)
 	rootCmd.AddCommand(lab.Cmd)
 	rootCmd.AddCommand(template.Cmd)
