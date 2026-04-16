@@ -29,6 +29,8 @@ func TestIsRepo_Worktree(t *testing.T) {
 	wt := t.TempDir()
 	cmds := [][]string{
 		{"git", "-C", base, "init"},
+		{"git", "-C", base, "config", "user.email", "test@test.com"},
+		{"git", "-C", base, "config", "user.name", "Test"},
 		{"git", "-C", base, "commit", "--allow-empty", "-m", "init"},
 		{"git", "-C", base, "worktree", "add", wt, "HEAD"},
 	}
