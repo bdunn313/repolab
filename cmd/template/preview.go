@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/bdunn313/repolab/internal/config"
+	ilab "github.com/bdunn313/repolab/internal/lab"
 	itemplate "github.com/bdunn313/repolab/internal/template"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-isatty"
@@ -32,16 +33,23 @@ func runPreview(cmd *cobra.Command, args []string) error {
 	}
 	itemplate.PrintWarnings(warnings)
 
-	content, err := itemplate.ReadAgentsMD(tpl)
+	sampleRepoPaths := []string{"/example/repo-a", "/example/repo-b"}
+	sampleVars := ilab.BuildVars("example-lab", sampleRepoPaths, tpl, cfg.BranchFormat, sampleCustomVars(tpl))
+	sampleVars.Custom = sampleCustomVars(tpl)
+
+	content, err := itemplate.RenderFileToString(tpl, "AGENTS.md", sampleVars)
 	if err != nil {
-		return err
+		return fmt.Errorf("rendering AGENTS.md preview: %w", err)
+	}
+	if content == "" {
+		return fmt.Errorf("template %q has no AGENTS.md", tplName)
 	}
 
 	if isatty.IsTerminal(os.Stdout.Fd()) {
 		header := lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("12")).
-			Render(fmt.Sprintf("AGENTS.md — %s template", tplName))
+			Render(fmt.Sprintf("AGENTS.md — %s template (preview)", tplName))
 		border := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("8")).
@@ -54,4 +62,18 @@ func runPreview(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func sampleCustomVars(tpl *itemplate.Template) map[string]string {
+	var specs []itemplate.VarSpec
+	if tpl.Base != nil {
+		specs = itemplate.MergeVariables(tpl.Base.Meta.Variables, tpl.Meta.Variables)
+	} else {
+		specs = tpl.Meta.Variables
+	}
+	result := make(map[string]string, len(specs))
+	for _, v := range specs {
+		result[v.Name] = v.Default
+	}
+	return result
 }
