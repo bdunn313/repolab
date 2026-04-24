@@ -1,48 +1,84 @@
-# Repolab Spec (Human Written)
+# SPEC
 
-We are creating a new tool called `repolab` from scratch. The overall goal of the tool is to provide an easy way
-to spin up and perform multi-repo work with code assistant tools like Claude Code by setting up different ephemeral environments
-and tools with existing patterns like git workspaces.
+## §G GOAL
 
-## High level user experience
+cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates.
 
-Users are able to generate a clean "lab" for one or more repos based on a configurable base template. The lab allows for isolated environments for agents to work in and perform meta analysis on without creating ephemeral artifacts directly on a repo branch. Users can add/remove repos easily from the lab, and can wrap up and shut down work. Configurable hooks of some sort for CRUD actions should exist so that users can write custom scripts like leveraging a headless claude code to analyze the end result of a lab before tearing it down.
+## §C CONSTRAINTS
 
+- lang: Go. cli: cobra. tui: huh. config: viper.
+- git: exec-based (no library).
+- templates: `text/template` only. no custom engine.
+- template src: embedded (go:embed) + user dir override.
+- lab state: `<lab>/.repolab.yml` (YAML, one per lab).
+- user config: `~/.config/repolab/config.toml` (TOML).
+- labs base dir: configurable.
+- per-lab tooling: `mise` + `mise tasks` in template. ?
+- cross-repo analysis tools: `code-maat` inspired, out-of-box. ?
 
-## Multi-repo analysis
+## §I INTERFACES
 
-User should be able to select 1 or more git repos from a list to include on the new lab folder being set up. The script should be able to automatically create matching git worktrees for each repo and be ready to use when creating a lab based on a template. Lab templates should dictate where repos should be worktree'd to. The base usecase is just targeting a base folder of `repos/` relative to the lab's directory, but more advance use cases could be imagined like setting up A/B test environments by creating 2 worktrees for each repo, etc.
+- cmd: `repolab --version` → print build version (set via `-ldflags`).
+- cmd: `repolab init` → interactive first-run setup.
+- cmd: `repolab lab create [name]` → new lab dir + worktrees. flags: `-r/--repos`, `-t/--template`, `--branch`, `--yes`, `--var key=val` (repeat).
+- cmd: `repolab lab list` → list known labs.
+- cmd: `repolab lab teardown <name>` → rm worktrees, branches, lab dir. flags: `-f/--force`. safety: blocks on dirty/unmerged worktrees unless `--force`.
+- cmd: `repolab lab add-repo <lab>` → add repos to lab (huh multi-select from registered).
+- cmd: `repolab lab remove-repo <lab>` → rm repos from lab. flags: `-f/--force`.
+- cmd: `repolab lab repos <lab>` → print lab repo table.
+- cmd: `repolab template list` → list available templates.
+- cmd: `repolab template preview <name>` → show rendered `AGENTS.md`.
+- cmd: `repolab template new <name>` → scaffold user tpl. flags: `--base <tpl>` (default `multi-repo`). opens `$EDITOR`.
+- cmd: `repolab config show` → print config.
+- cmd: `repolab config set <key> <value>` → keys: `labs_dir` | `templates_dir`. `~` expand.
+- cmd: `repolab config repo add <path>` → register repo. warn-confirm if ∉ git.
+- cmd: `repolab config repo list` → list registered repos.
+- cmd: `repolab config repo remove` → interactive pick + unregister. warns if in active labs.
+- file: `~/.config/repolab/config.toml` → `labs_dir`, `templates_dir`, `branch_format?`, `[[repos]]`.
+- file: `<lab>/.repolab.yml` → state: `name`, `created_at`, `template`, `branch_format?`, `worktree_dir?`, `environments?[]`, `custom_vars?{}`, `repos[]{name,path,worktree_path,branch,environment?}`.
+- file: `<tpl>/.repolab.tpl.yml` → meta: `name`, `description`, `worktree_dir`, `extends?`, `environments?[]{name,worktree_dir}`, `variables?[]{name,description,type?,options?,default?}`. ⊥ copied to lab.
+- file: `<tpl>/**/*.sh` → rendered + 0o755 perm.
+- file: `<tpl>/**/.gitkeep` → created empty (⊥ rendered).
+- tpl vars: `LabName`, `Date`, `Repos[]{Name,Path,WorktreePath,Branch}`, `Environments[]{Name,Repos[]}` (multi-env), `Custom{<k>:<v>}`.
+- tpl mode: `environments` → per-env `WorktreeDir`; vars use `.Environments`.
+- tpl mode: `extends: <name>` → base render first, child overlays. chained extends ⊥ (error).
+- tpl var prompt: `lab create` prompts `variables[]` (type `string`|`select`). `--var k=v` bypass. `--yes` uses `default`.
+- tpl meta `post_init` → ⊥ (loader rejects w/ migration err).
+- branch fmt: default `{{.LabName}}`. precedence: `--branch` > `config.branch_format` > default. multi-env appends `/<envName>`. result ! pass `ValidateBranchName`.
+- lab name: ! match `^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`. ⊥ `..`. ⊥ `.lock` suffix.
+- repo path register: normalized (`~` expand, abs, symlink eval). duplicates skipped.
+- hooks: ⊥ (lifecycle exec removed; user runs scripts manually).
 
-## Environments are template-driven
+## §V INVARIANTS
 
-The end result of environments should be template-driven for the user. Go template conventions should be used for templating; we do not need to re-invent the wheel.
+- V1: ∀ lab → isolated env. ⊥ artifacts on source repo branches.
+- V2: ∀ repo ∈ lab → git worktree @ template-defined path.
+- V3: ∀ tpl file → rendered via `text/template` w/ tpl vars per §I.
+- V4: `.repolab.tpl.yml` ∉ rendered output. meta only.
+- V5: teardown ! rm worktrees & branches & lab dir. atomic best-effort.
+- V6: tpl preview ! render `AGENTS.md` w/ sample vars.
+- V8: branch name = `FormatBranch` output. default fmt `{{.LabName}}`. override: `--branch` flag > `config.branch_format` > default. multi-env appends `/<envName>`. result ! pass `ValidateBranchName` (git-legal).
+- V9: cmd/ pkg ∉ business logic. delegate → internal/.
+- V10: tests cover `internal/...` only. cmd/ excluded (huh TUI ⊥ unit-testable).
 
-Available templates should be dictated by a config directory with a `templates/` directory and folders for each indvidual 'mode'. Everything in the folder should be copied wholesale. A preview of the template's `AGENTS.md` file can be shown to aid in template selection.
+## §T TASKS
 
-Variables can be included in templates to change some behavior. For example, some basic context of the repos included in a multi-repo analysis situation could be included automatically in a top-level `AGENTS.md` file so that agents can learn how to find relevant repositories without having to start by reading through each repo before beginning a task.
+id|status|task|cites
+T1|x|scaffold cobra cli + root cmd|-
+T2|x|impl `lab create` w/ worktrees|V1,V2,V8
+T3|x|impl `lab list` reading `.repolab.yml`|I
+T4|x|impl `lab teardown`|V5
+T5|x|impl `template list`|I
+T6|x|impl `template preview` rendering AGENTS.md|V6
+T7|x|tpl render w/ `Vars{LabName,Date,Repos}`|V3
+T8|x|viper config @ `~/.config/repolab/config.toml`|I
+T9|x|embedded tpl via go:embed + user override|C
+T10|x|A/B tpl w/ dual worktrees per repo|V2,V8
+T12|x|goreleaser + release pipeline|-
+T13|x|configurable branch fmt via `--branch` + config|V8
+T14|x|cross-repo analysis tools (code-maat inspired)|C
+T15|x|mise tasks bundled in default tpl|C
 
+## §B BUGS
 
-### Example: Multi-repo lab template
-
-In this example template, labs are a wrapper around one or more repos, with a top-level folder to house some meta files and agent guides. This top level directory serves as a playground and ephemeral space for assistants and agents to create temporary files or for templated extra tools to be added to a workstream. The goal is to create isolated workstreams primarily with git workspaces.
-
-```
-lab-a
-├── AGENTS.md
-├── SPEC.md
-├── analysis
-└── repos
-    ├── repo-a
-    └── repo-b
-    
-```
-
-`lab-a` is the name given for the new lab folder. Labs should be created in a base directory which is configurable. `repos` house one or more repos. `analysis` is a generic folder where agents are coached to store generated docs or analysis artifacts. Additional folders like `tools` or `mcp` could also be included potentially
-
-## Cross-repository analysis
-
-Providing some sensible tools out of the box for cross-repository analysis of code would be worthwhile. For a first version, some basic per-repo code complexity analysis, and cross-repo analysis could be valuable. The `code-maat` project and `Your code as a Crime Scene` book have some great tools and techniques that might be viable for a few useful tools.
-
-Tooling should be provided using `mise` and `mise tasks` in any templated tooling created. If tooling is truly generic and doesn't need to be used on a per-lab basis, adding them to the CLI tool could make sense, but generally the idea is for `repolab` to be more about managing the environments than as a coordinated tool that is used during the work.
-
-
+id|date|cause|fix
