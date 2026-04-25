@@ -81,7 +81,7 @@ T13|x|configurable branch fmt via `--branch` + config|V8
 T14|x|cross-repo analysis tools (code-maat inspired)|C
 T15|x|mise tasks bundled in default tpl|C
 T16|x|raise `internal/git` cov ≥ 70% — exec wrappers, worktree add/rm, status parse, branch validate|V11
-T17|.|raise `internal/pathutil` cov ≥ 70% — `~` expand, abs, symlink eval, dup detect|V11
+T17|x|raise `internal/pathutil` cov ≥ 70% — `~` expand, abs, symlink eval, dup detect|V11
 T18|.|integration test `internal/lab/integration_test.go` — full lifecycle on tmp dirs w/ real git exec|V12
 
 ## §B BUGS

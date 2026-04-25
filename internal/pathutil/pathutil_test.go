@@ -148,3 +148,71 @@ func TestNormalizePath_NonExistentPath(t *testing.T) {
 		t.Fatalf("expected absolute path, got %q", got)
 	}
 }
+
+func TestValidateRelativePath(t *testing.T) {
+	cases := []struct {
+		name    string
+		rel     string
+		wantErr bool
+	}{
+		{"simple relative", "repos/foo", false},
+		{"single segment", "file.txt", false},
+		{"inner dotdot resolves", "a/b/../c", false},
+		{"empty", "", true},
+		{"whitespace only", "   ", true},
+		{"absolute path", "/etc/passwd", true},
+		{"leading dotdot", "../escape", true},
+		{"dotdot alone", "..", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateRelativePath(tc.rel)
+			if tc.wantErr && err == nil {
+				t.Errorf("ValidateRelativePath(%q) = nil, want error", tc.rel)
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("ValidateRelativePath(%q) = %v, want nil", tc.rel, err)
+			}
+		})
+	}
+}
+
+func TestSafeJoin_Valid(t *testing.T) {
+	base := resolveDir(t, t.TempDir())
+	got, err := SafeJoin(base, "repos/foo")
+	if err != nil {
+		t.Fatalf("SafeJoin: %v", err)
+	}
+	want := filepath.Join(base, "repos", "foo")
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestSafeJoin_Escapes(t *testing.T) {
+	base := resolveDir(t, t.TempDir())
+	cases := []string{
+		"../escape",
+		"..",
+		"/abs/path",
+		"",
+	}
+	for _, rel := range cases {
+		if _, err := SafeJoin(base, rel); err == nil {
+			t.Errorf("SafeJoin(%q, %q) = nil, want error", base, rel)
+		}
+	}
+}
+
+func TestSafeJoin_InnerDotdotStaysInBase(t *testing.T) {
+	base := resolveDir(t, t.TempDir())
+	// "a/b/../c" cleans to "a/c" — stays under base.
+	got, err := SafeJoin(base, "a/b/../c")
+	if err != nil {
+		t.Fatalf("SafeJoin: %v", err)
+	}
+	want := filepath.Join(base, "a", "c")
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
