@@ -58,8 +58,10 @@ cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates
 - V5: teardown ! rm worktrees & branches & lab dir. atomic best-effort.
 - V6: tpl preview ! render `AGENTS.md` w/ sample vars.
 - V8: branch name = `FormatBranch` output. default fmt `{{.LabName}}`. override: `--branch` flag > `config.branch_format` > default. multi-env appends `/<envName>`. result ! pass `ValidateBranchName` (git-legal).
-- V9: cmd/ pkg ∉ business logic. delegate → internal/.
+- V9: cmd/ pkg ∉ business logic. delegate → internal/. (audited 2026-04-24)
 - V10: tests cover `internal/...` only. cmd/ excluded (huh TUI ⊥ unit-testable).
+- V11: critical pkgs (`internal/git`, `internal/lab`, `internal/template`, `internal/pathutil`, `internal/config`) ≥ 70% line cov. measured `go test ./internal/... -cover`.
+- V12: ≥1 integration test → full lifecycle (config → repo register → lab create → lab list → lab teardown) on `t.TempDir()` w/ throwaway git repos. ⊥ network. ⊥ user $HOME.
 
 ## §T TASKS
 
@@ -78,6 +80,9 @@ T12|x|goreleaser + release pipeline|-
 T13|x|configurable branch fmt via `--branch` + config|V8
 T14|x|cross-repo analysis tools (code-maat inspired)|C
 T15|x|mise tasks bundled in default tpl|C
+T16|x|raise `internal/git` cov ≥ 70% — exec wrappers, worktree add/rm, status parse, branch validate|V11
+T17|.|raise `internal/pathutil` cov ≥ 70% — `~` expand, abs, symlink eval, dup detect|V11
+T18|.|integration test `internal/lab/integration_test.go` — full lifecycle on tmp dirs w/ real git exec|V12
 
 ## §B BUGS
 
