@@ -2,6 +2,7 @@ package config
 
 import (
 	"github.com/bdunn313/repolab/cmd/config/repo"
+	"github.com/bdunn313/repolab/cmd/config/repodir"
 	"github.com/spf13/cobra"
 )
 
@@ -16,4 +17,5 @@ func init() {
 	Cmd.AddCommand(showCmd)
 	Cmd.AddCommand(setCmd)
 	Cmd.AddCommand(repo.Cmd)
+	Cmd.AddCommand(repodir.Cmd)
 }

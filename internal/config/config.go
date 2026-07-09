@@ -213,6 +213,40 @@ func RemoveRepo(path string) error {
 	return Save(cfg)
 }
 
+// AddRepoDir appends a watched directory to repo_dirs and saves the config.
+func AddRepoDir(path string) error {
+	cfg, err := Load()
+	if err != nil {
+		return err
+	}
+	cfg.RepoDirs = append(cfg.RepoDirs, path)
+	return Save(cfg)
+}
+
+// RemoveRepoDir removes a watched directory from repo_dirs and saves the config.
+func RemoveRepoDir(path string) error {
+	cfg, err := Load()
+	if err != nil {
+		return err
+	}
+	filtered := []string{}
+	for _, d := range cfg.RepoDirs {
+		if d != path {
+			filtered = append(filtered, d)
+		}
+	}
+	cfg.RepoDirs = filtered
+	return Save(cfg)
+}
+
+// DiscoveredRepos returns the git repos found among the immediate children
+// of a single watched directory. Exposed for callers (e.g. `config repo-dir
+// list`/`remove`) that need per-directory discovery results rather than the
+// merged ResolvedRepos view Load() produces.
+func DiscoveredRepos(dir string) []RepoEntry {
+	return scanRepoDirs([]string{dir})
+}
+
 // RepoDisplayName returns the short display name for a repo path.
 // This is the basename with any trailing ".git" stripped (for bare repos).
 func RepoDisplayName(repoPath string) string {

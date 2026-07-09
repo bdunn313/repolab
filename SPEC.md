@@ -104,7 +104,7 @@ T17|x|raise `internal/pathutil` cov ≥ 70% — `~` expand, abs, symlink eval, d
 T18|x|integration test `internal/lab/integration_test.go` — full lifecycle on tmp dirs w/ real git exec|V12
 T19|x|add tests for `internal/config` `Load`,`Save`,`Dir`,`AddRepo`,`RemoveRepo` → restore ≥70% cov|V11,V13
 T20|x|add `repo_dirs` field to config schema + `Load()` scan/merge: stat `.git` per immediate child (⊥ `IsRepo`), follow symlinks, dedup by abs path, skip+warn unreachable dirs|C,R1,R2
-T21|.|impl `config repo-dir add/list/remove` cmds|I
+T21|x|impl `config repo-dir add/list/remove` cmds|I
 T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, non-recursive boundary) — `internal/config` cov|V11,V13
 
 ## §B BUGS
