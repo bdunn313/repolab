@@ -24,6 +24,13 @@ cd repolab
 go build -o repolab .
 ```
 
+To update to the latest version, re-run the same `go install` command — it always
+fetches and builds the current `@latest` release:
+
+```bash
+go install github.com/bdunn313/repolab@latest
+```
+
 ## Quick start
 
 ```bash
