@@ -80,10 +80,10 @@ repos:
 
 ## Specs
 
-| File | Topic |
-|---|---|
-| `specs/completed.md` | Summaries of all completed implementation sessions |
-| `specs/release-management.md` | GoReleaser + GitHub Actions release pipeline |
+`SPEC.md` at the repo root is the single spec-driven-development file (caveman-encoded:
+§G goal, §C constraints, §R research, §I interfaces, §V invariants, §T tasks, §B bugs).
+The old per-topic `specs/` directory (`completed.md`, `release-management.md`, etc.) was
+retired when the project moved to this format — don't recreate it.
 
 ## Build & run
 
