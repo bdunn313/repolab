@@ -9,10 +9,12 @@ import (
 )
 
 // initRepo creates a git repo at a temp dir with one empty commit.
+// Branch is pinned to "main" via -b so tests don't depend on the
+// environment's init.defaultBranch (see SPEC.md §B2).
 func initRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	runGit(t, dir, "init")
+	runGit(t, dir, "init", "-b", "main")
 	runGit(t, dir, "config", "user.email", "test@repolab.test")
 	runGit(t, dir, "config", "user.name", "Test")
 	runGit(t, dir, "commit", "--allow-empty", "-m", "init")
@@ -26,7 +28,7 @@ func initRepoWithRemote(t *testing.T) string {
 	bareDir := t.TempDir()
 	runGit(t, bareDir, "init", "--bare")
 	repoDir := t.TempDir()
-	runGit(t, repoDir, "init")
+	runGit(t, repoDir, "init", "-b", "main")
 	runGit(t, repoDir, "config", "user.email", "test@repolab.test")
 	runGit(t, repoDir, "config", "user.name", "Test")
 	runGit(t, repoDir, "remote", "add", "origin", bareDir)

@@ -15,6 +15,20 @@ cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates
 - labs base dir: configurable.
 - per-lab tooling: `mise` + `mise tasks` in template. ?
 - cross-repo analysis tools: `code-maat` inspired, out-of-box. ?
+- repo-dir: config supports watched dirs (`repo_dirs`), distinct from `[[repos]]`. `Load()` rescans each live, merges discovered child repos into resolved repo list every call.
+- repo-dir scan: immediate children only, non-recursive. git-only (no other VCS).
+- repo-dir scan detection: ⊥ `internal/git.IsRepo`/`git rev-parse --git-dir` (upward-discovering, false-positive risk — §R1). ! stat literal `.git` entry per child via `os.ReadDir` + `os.Stat`, non-recursive. follow symlinked children via `entry.Info()`/`os.Stat` (§R2).
+- repo-dir load failure: unreachable/missing watched dir → skip + stderr warn. `Load()` ! still succeed. ⊥ hard-error whole config over one stale `repo_dirs` entry.
+- repo-dir merge: resolved repos = `[[repos]]` ∪ discovered(watched dirs), dedup by normalized abs path (reuse `internal/pathutil` normalization) before `ResolveRepoNames` collision check runs.
+
+## §R RESEARCH
+
+id|topic|finding|source
+R1|repo-dir scan detection|`git rev-parse --git-dir` (used by `internal/git.IsRepo`, worktree.go:39) discovers upward thru ALL parent dirs, unbounded → false-positive if non-repo child sits under repo ancestor (eg dotfiles-managed $HOME). ⊥ reuse `IsRepo`/`git -C <child> rev-parse --git-dir` for bulk dir-seed scan. ∴ stat literal `.git` entry (file\|dir) per child directly, non-recursive. `GIT_CEILING_DIRECTORIES` = git's own bound but direct stat simpler, no subprocess.|git-scm.com/docs/git-rev-parse; git-scm.com/docs/git (GIT_CEILING_DIRECTORIES)
+R2|go dir listing|`os.ReadDir` = immediate entries only, no recursion → fits "immediate children" scope (issue #2) exactly. Already local convention (`internal/lab/lab.go:178`, `internal/template/template.go:453`). Caveat: `DirEntry.IsDir()` Lstat-based → false for symlink→dir. ! call `entry.Info()`/`os.Stat` on resolved path to admit symlinked repo dirs.|pkg.go.dev/os (ReadDir, DirEntry); benhoyt.com/writings/go-readdir
+R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.WalkDir` + VCS-marker check (`.git`/`.hg`/`.svn`) per dir, `filepath.SkipDir` immediately on match → ⊥ descend into nested/vendored repos. symlinks resolved once then also skipped. repolab scope narrower (immediate children only, ⊥ recursive walk) so SkipDir trick moot, but "stat for marker, ⊥ shell to git" pattern backs R1.|github.com/x-motemen/ghq (local_repository.go: walkLocalRepositories, findVCSBackend)
+
+? seed model unresolved: one-time `config repo add-dir <path>` (registers each discovered child as `RepoEntry` now, reuses existing add/dedup path §I `config repo add`) vs persistent `repo_dirs` config rescanned live in `Load()` (new schema, changes `Load()` behavior). user to decide — not chosen here.
 
 ## §I INTERFACES
 
@@ -32,9 +46,12 @@ cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates
 - cmd: `repolab config show` → print config.
 - cmd: `repolab config set <key> <value>` → keys: `labs_dir` | `templates_dir`. `~` expand.
 - cmd: `repolab config repo add <path>` → register repo. warn-confirm if ∉ git.
-- cmd: `repolab config repo list` → list registered repos.
+- cmd: `repolab config repo list` → list repos, merged: explicit `[[repos]]` + watched-dir discovered.
 - cmd: `repolab config repo remove` → interactive pick + unregister. warns if in active labs.
-- file: `~/.config/repolab/config.toml` → `labs_dir`, `templates_dir`, `branch_format?`, `[[repos]]`.
+- cmd: `repolab config repo-dir add <path>` → register watched dir. warn-confirm if ∉ dir.
+- cmd: `repolab config repo-dir list` → list watched dirs, each w/ live-discovered child repo count.
+- cmd: `repolab config repo-dir remove` → interactive pick + unregister watched dir. warns if discovered repos in active labs.
+- file: `~/.config/repolab/config.toml` → `labs_dir`, `templates_dir`, `branch_format?`, `[[repos]]`, `repo_dirs?[]`.
 - file: `<lab>/.repolab.yml` → state: `name`, `created_at`, `template`, `branch_format?`, `worktree_dir?`, `environments?[]`, `custom_vars?{}`, `repos[]{name,path,worktree_path,branch,environment?}`.
 - file: `<tpl>/.repolab.tpl.yml` → meta: `name`, `description`, `worktree_dir`, `extends?`, `environments?[]{name,worktree_dir}`, `variables?[]{name,description,type?,options?,default?}`. ⊥ copied to lab.
 - file: `<tpl>/**/*.sh` → rendered + 0o755 perm.
@@ -62,6 +79,8 @@ cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates
 - V10: tests cover `internal/...` only. cmd/ excluded (huh TUI ⊥ unit-testable).
 - V11: critical pkgs (`internal/git`, `internal/lab`, `internal/template`, `internal/pathutil`, `internal/config`) ≥ 70% line cov. measured `go test ./internal/... -cover`.
 - V12: ≥1 integration test → full lifecycle (config → repo register → lab create → lab list → lab teardown) on `t.TempDir()` w/ throwaway git repos. ⊥ network. ⊥ user $HOME.
+- V13: ∀ T closing work in a V11 critical pkg → re-verify V11 (`go test ./internal/... -cover`) before marking `x`. ⊥ close on stale/assumed cov.
+- V14: ∀ test-helper `git init` whose branch name is asserted downstream → pin via `git init -b <name>`. ⊥ rely on ambient `init.defaultBranch` (unset on CI runner → `master`; often set to `main` on dev machines, masking the bug locally).
 
 ## §T TASKS
 
@@ -83,7 +102,13 @@ T15|x|mise tasks bundled in default tpl|C
 T16|x|raise `internal/git` cov ≥ 70% — exec wrappers, worktree add/rm, status parse, branch validate|V11
 T17|x|raise `internal/pathutil` cov ≥ 70% — `~` expand, abs, symlink eval, dup detect|V11
 T18|x|integration test `internal/lab/integration_test.go` — full lifecycle on tmp dirs w/ real git exec|V12
+T19|.|add tests for `internal/config` `Load`,`Save`,`Dir`,`AddRepo`,`RemoveRepo` → restore ≥70% cov|V11,V13
+T20|.|add `repo_dirs` field to config schema + `Load()` scan/merge: stat `.git` per immediate child (⊥ `IsRepo`), follow symlinks, dedup by abs path, skip+warn unreachable dirs|C,R1,R2
+T21|.|impl `config repo-dir add/list/remove` cmds|I
+T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, non-recursive boundary) — `internal/config` cov|V11,V13
 
 ## §B BUGS
 
 id|date|cause|fix
+B1|2026-07-09|`config.go` `Load`/`Save`/`Dir`/`AddRepo`/`RemoveRepo` shipped w/o tests; cov fell to 68.1% (< V11 70% floor)|T19 + V13
+B2|2026-07-09|`internal/git` test helpers (`initRepo`/`initRepoWithRemote`, worktree_exec_test.go) ran bare `git init`; local branch name = ambient `init.defaultBranch` (unset on GH Actions runner → `master`) but 4 tests hardcode `"main"` → CI-only failures (issue #3), passed on dev machines w/ global `init.defaultBranch=main`|V14, fixed via `git init -b main`
