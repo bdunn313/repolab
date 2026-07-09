@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/bdunn313/repolab/internal/pathutil"
 	"github.com/spf13/viper"
 )
 
@@ -26,6 +27,14 @@ type Config struct {
 	TemplatesDir string      `mapstructure:"templates_dir"`
 	BranchFormat string      `mapstructure:"branch_format"`
 	Repos        []RepoEntry `mapstructure:"repos"`
+	// RepoDirs are watched directories whose immediate git-repo children are
+	// discovered live on every Load(), distinct from explicitly registered Repos.
+	RepoDirs []string `mapstructure:"repo_dirs"`
+
+	// ResolvedRepos is Repos merged with repos discovered by scanning RepoDirs,
+	// deduped by normalized absolute path. Computed by Load(); never persisted,
+	// so Save() cannot accidentally bake discovered repos into `repos`.
+	ResolvedRepos []RepoEntry `mapstructure:"-"`
 }
 
 // Dir returns the config directory (~/.config/repolab).
@@ -72,7 +81,79 @@ func loadFrom(cfgDir string) (*Config, error) {
 	cfg.LabsDir = expandHome(cfg.LabsDir)
 	cfg.TemplatesDir = expandHome(cfg.TemplatesDir)
 
+	discovered := scanRepoDirs(cfg.RepoDirs)
+	cfg.ResolvedRepos = mergeRepos(cfg.Repos, discovered)
+
 	return &cfg, nil
+}
+
+// scanRepoDirs discovers git repos among the immediate children of each watched
+// directory. Unreachable or missing directories are skipped with a stderr
+// warning rather than failing the whole load. Symlinked children are followed
+// via os.Stat so that symlink-to-dir entries are still considered.
+func scanRepoDirs(dirs []string) []RepoEntry {
+	var discovered []RepoEntry
+	for _, dir := range dirs {
+		norm, err := pathutil.NormalizePath(dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: repo_dirs entry %q: %v\n", dir, err)
+			continue
+		}
+
+		entries, err := os.ReadDir(norm)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: repo_dirs entry %q: %v\n", norm, err)
+			continue
+		}
+
+		for _, entry := range entries {
+			childPath := filepath.Join(norm, entry.Name())
+
+			info, err := entry.Info()
+			if err != nil {
+				continue
+			}
+			// entry.Info() reports the symlink itself (Lstat-based); resolve
+			// through it via os.Stat so symlinked repo dirs are still admitted.
+			if info.Mode()&os.ModeSymlink != 0 {
+				info, err = os.Stat(childPath)
+				if err != nil {
+					continue
+				}
+			}
+			if !info.IsDir() {
+				continue
+			}
+
+			if _, err := os.Stat(filepath.Join(childPath, ".git")); err != nil {
+				continue
+			}
+
+			discovered = append(discovered, RepoEntry{Path: childPath})
+		}
+	}
+	return discovered
+}
+
+// mergeRepos combines explicit and discovered repo entries, deduping by
+// normalized absolute path. Explicit entries take precedence and appear first.
+func mergeRepos(explicit, discovered []RepoEntry) []RepoEntry {
+	seen := make(map[string]bool, len(explicit)+len(discovered))
+	merged := make([]RepoEntry, 0, len(explicit)+len(discovered))
+
+	for _, r := range append(append([]RepoEntry{}, explicit...), discovered...) {
+		key, err := pathutil.NormalizePath(r.Path)
+		if err != nil {
+			key = r.Path
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		merged = append(merged, r)
+	}
+
+	return merged
 }
 
 // Save writes the config to disk.
@@ -97,6 +178,7 @@ func saveToDir(cfg *Config, cfgDir string) error {
 		v.Set("branch_format", cfg.BranchFormat)
 	}
 	v.Set("repos", cfg.Repos)
+	v.Set("repo_dirs", cfg.RepoDirs)
 
 	cfgPath := filepath.Join(cfgDir, configFileName+"."+configFileType)
 	v.SetConfigFile(cfgPath)
