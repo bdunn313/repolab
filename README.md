@@ -52,6 +52,7 @@ repolab lab teardown my-feature
 
 | Command | Description |
 |---|---|
+| `repolab --version` | Print the installed version |
 | `repolab init` | Interactive first-run setup |
 
 ### Lab management
@@ -84,6 +85,9 @@ repolab lab teardown my-feature
 | `repolab config repo list` | List registered repos |
 | `repolab config repo add <path>` | Register a repo |
 | `repolab config repo remove` | Interactively remove a registered repo |
+| `repolab config repo-dir add <path>` | Register a watched directory (immediate git-repo children are discovered live) |
+| `repolab config repo-dir list` | List watched directories, with discovered repo counts |
+| `repolab config repo-dir remove` | Interactively remove a watched directory |
 
 ## Templates
 

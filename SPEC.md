@@ -82,6 +82,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V13: ∀ T closing work in a V11 critical pkg → re-verify V11 (`go test ./internal/... -cover`) before marking `x`. ⊥ close on stale/assumed cov.
 - V14: ∀ test-helper `git init` whose branch name is asserted downstream → pin via `git init -b <name>`. ⊥ rely on ambient `init.defaultBranch` (unset on CI runner → `master`; often set to `main` on dev machines, masking the bug locally).
 - V15: `config repo list` output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`.
+- V16: `README.md` §Commands = current §I cmd list (cmd + subcommand + flags). ∀ cmd/subcommand add|change → README updated same change. drift checked via `/check`.
 
 ## §T TASKS
 
@@ -108,6 +109,7 @@ T20|x|add `repo_dirs` field to config schema + `Load()` scan/merge: stat `.git` 
 T21|x|impl `config repo-dir add/list/remove` cmds|I
 T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, non-recursive boundary) — `internal/config` cov|V11,V13
 T23|x|wire `config repo list` to `cfg.ResolvedRepos` (fix B3)|V15,I
+T24|x|sync README §Commands w/ current cmd list (currently missing `config repo-dir add/list/remove`)|V16,I
 
 ## §B BUGS
 
