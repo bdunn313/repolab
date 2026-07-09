@@ -81,6 +81,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V12: ≥1 integration test → full lifecycle (config → repo register → lab create → lab list → lab teardown) on `t.TempDir()` w/ throwaway git repos. ⊥ network. ⊥ user $HOME.
 - V13: ∀ T closing work in a V11 critical pkg → re-verify V11 (`go test ./internal/... -cover`) before marking `x`. ⊥ close on stale/assumed cov.
 - V14: ∀ test-helper `git init` whose branch name is asserted downstream → pin via `git init -b <name>`. ⊥ rely on ambient `init.defaultBranch` (unset on CI runner → `master`; often set to `main` on dev machines, masking the bug locally).
+- V15: `config repo list` output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`.
 
 ## §T TASKS
 
@@ -106,9 +107,11 @@ T19|x|add tests for `internal/config` `Load`,`Save`,`Dir`,`AddRepo`,`RemoveRepo`
 T20|x|add `repo_dirs` field to config schema + `Load()` scan/merge: stat `.git` per immediate child (⊥ `IsRepo`), follow symlinks, dedup by abs path, skip+warn unreachable dirs|C,R1,R2
 T21|x|impl `config repo-dir add/list/remove` cmds|I
 T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, non-recursive boundary) — `internal/config` cov|V11,V13
+T23|x|wire `config repo list` to `cfg.ResolvedRepos` (fix B3)|V15,I
 
 ## §B BUGS
 
 id|date|cause|fix
 B1|2026-07-09|`config.go` `Load`/`Save`/`Dir`/`AddRepo`/`RemoveRepo` shipped w/o tests; cov fell to 68.1% (< V11 70% floor)|T19 + V13
 B2|2026-07-09|`internal/git` test helpers (`initRepo`/`initRepoWithRemote`, worktree_exec_test.go) ran bare `git init`; local branch name = ambient `init.defaultBranch` (unset on GH Actions runner → `master`) but 4 tests hardcode `"main"` → CI-only failures (issue #3), passed on dev machines w/ global `init.defaultBranch=main`|V14, fixed via `git init -b main`
+B3|2026-07-09|`cmd/config/repo/list.go` reads `cfg.Repos` not `cfg.ResolvedRepos`; `repo_dirs` discovered repos computed in `Load()` (config.go:85) had no consumer despite §I.49 promising merged list|V15

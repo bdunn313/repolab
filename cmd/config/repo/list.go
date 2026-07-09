@@ -19,12 +19,12 @@ func runList(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if len(cfg.Repos) == 0 {
+	if len(cfg.ResolvedRepos) == 0 {
 		fmt.Println("No repos registered. Add one with: repolab config repo add <path>")
 		return nil
 	}
 
-	for i, r := range cfg.Repos {
+	for i, r := range cfg.ResolvedRepos {
 		fmt.Printf("  %d.  %s\n", i+1, r.Path)
 	}
 	return nil
