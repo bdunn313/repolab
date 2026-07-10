@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-07-10
+
+### Fixed
+
+- `create`, `add-repo`, and `config show` now read the merged repo list (explicit
+  `[[repos]]` + watched-dir discoveries) instead of silently ignoring `repo_dirs`
+  watched-directory repos — the same class of bug fixed for `config repo list` in
+  0.2.0, which had only been fixed at that one call site
+
 ## [0.2.0] - 2026-07-09
 
 ### Added
@@ -98,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not specified, instead of silently processing only the first repo; directory validation
   moved inside the per-repo loop with a warning on missing dirs rather than an early exit
 
-[Unreleased]: https://github.com/bdunn313/repolab/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/bdunn313/repolab/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/bdunn313/repolab/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/bdunn313/repolab/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bdunn313/repolab/releases/tag/v0.1.0
