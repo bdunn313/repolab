@@ -1,4 +1,4 @@
-package lab
+package cmd
 
 import (
 	"fmt"
@@ -92,6 +92,6 @@ func runAddRepo(cmd *cobra.Command, args []string) error {
 			strings.Join(state.Environments, ", "))
 	}
 	fmt.Printf("\nNote: AGENTS.md reflects the repo set at lab creation time and was not updated.\n")
-	fmt.Printf("Run 'repolab lab repos %s' to see the current live state.\n", labName)
+	fmt.Printf("Run 'repolab repos %s' to see the current live state.\n", labName)
 	return nil
 }

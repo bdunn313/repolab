@@ -1,4 +1,4 @@
-package lab
+package cmd
 
 import (
 	"fmt"

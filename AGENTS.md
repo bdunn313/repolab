@@ -17,8 +17,10 @@ repolab/
 ├── cmd/                    — Cobra CLI commands; thin orchestration only
 │   ├── root.go             — root command, registers all subcommands
 │   ├── init.go             — interactive first-run setup (huh forms)
-│   ├── lab/                — lab create / list / teardown commands
-│   └── template/           — template list / preview commands
+│   ├── create.go, list.go, teardown.go, add_repo.go, remove_repo.go, repos.go
+│   │                         — lab lifecycle commands, top-level (not nested under `lab`)
+│   ├── template/           — template list / preview commands (nested, non-main-path)
+│   └── config/             — config show / set / repo / repo-dir commands (nested, non-main-path)
 ├── internal/
 │   ├── config/             — viper-backed TOML config at ~/.config/repolab/config.toml
 │   ├── git/                — exec-based git worktree operations (no git library)
@@ -94,7 +96,7 @@ go test ./internal/...
 ./repolab init
 ./repolab template list
 ./repolab template preview multi-repo
-./repolab lab create <name>
-./repolab lab list
-./repolab lab teardown <name>
+./repolab create <name>
+./repolab list
+./repolab teardown <name>
 ```

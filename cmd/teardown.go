@@ -1,4 +1,4 @@
-package lab
+package cmd
 
 import (
 	"errors"
@@ -96,8 +96,8 @@ func runTeardown(cmd *cobra.Command, args []string) error {
 			warn := lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
 			fmt.Println(warn.Render("teardown incomplete — one or more worktrees could not be removed."))
 			fmt.Println("The lab state file has been preserved. You can:")
-			fmt.Printf("  • Resolve the issue and retry:                    repolab lab teardown %s\n", labName)
-			fmt.Printf("  • Force removal (may leave dangling git entries): repolab lab teardown %s --force\n", labName)
+			fmt.Printf("  • Resolve the issue and retry:                    repolab teardown %s\n", labName)
+			fmt.Printf("  • Force removal (may leave dangling git entries): repolab teardown %s --force\n", labName)
 			return err
 		}
 

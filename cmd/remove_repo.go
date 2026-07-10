@@ -1,4 +1,4 @@
-package lab
+package cmd
 
 import (
 	"errors"
@@ -132,8 +132,8 @@ func runRemoveRepo(cmd *cobra.Command, args []string) error {
 				warn := lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
 				fmt.Println(warn.Render("remove-repo completed with errors."))
 				fmt.Println("Successful removals were persisted; some repos may still require cleanup.")
-				fmt.Printf("Retry after resolving issues: repolab lab remove-repo %s\n", labName)
-				fmt.Printf("Force safety-check bypass only: repolab lab remove-repo %s --force\n", labName)
+				fmt.Printf("Retry after resolving issues: repolab remove-repo %s\n", labName)
+				fmt.Printf("Force safety-check bypass only: repolab remove-repo %s --force\n", labName)
 				return err
 			}
 
@@ -144,6 +144,6 @@ func runRemoveRepo(cmd *cobra.Command, args []string) error {
 	style := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("10"))
 	fmt.Println(style.Render("\nRepos removed successfully!"))
 	fmt.Printf("\nNote: AGENTS.md reflects the repo set at lab creation time and was not updated.\n")
-	fmt.Printf("Run 'repolab lab repos %s' to see the current live state.\n", labName)
+	fmt.Printf("Run 'repolab repos %s' to see the current live state.\n", labName)
 	return nil
 }

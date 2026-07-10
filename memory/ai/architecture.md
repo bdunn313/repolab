@@ -6,7 +6,7 @@
 graph TD
     main["main.go"] --> cmd_root["cmd/root.go"]
 
-    cmd_root --> cmd_lab["cmd/lab/\ncreate · list · teardown\nadd-repo · remove-repo · repos"]
+    cmd_root --> cmd_lab["cmd/\ncreate · list · teardown\nadd-repo · remove-repo · repos\n(top-level, not nested under lab)"]
     cmd_root --> cmd_template["cmd/template/\nlist · preview · new"]
     cmd_root --> cmd_config["cmd/config/\nshow · set\nrepo add/list/remove"]
     cmd_root --> cmd_init["cmd/init.go\n(huh TUI wizard)"]
@@ -44,7 +44,7 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-    participant CLI as cmd/lab/create
+    participant CLI as cmd/create
     participant Tpl as internal/template
     participant Lab as internal/lab
     participant Git as internal/git

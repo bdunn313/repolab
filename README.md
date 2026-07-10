@@ -44,13 +44,13 @@ repolab template list
 repolab template preview multi-repo
 
 # 4. Create a lab
-repolab lab create my-feature
+repolab create my-feature
 
 # 5. See all labs
-repolab lab list
+repolab list
 
 # 6. Tear down when done (removes worktrees, branches, and lab dir)
-repolab lab teardown my-feature
+repolab teardown my-feature
 ```
 
 ## Commands
@@ -66,13 +66,13 @@ repolab lab teardown my-feature
 
 | Command | Description |
 |---|---|
-| `repolab lab create <name>` | Create a new lab from a template |
-| `repolab lab list` | List all existing labs |
-| `repolab lab teardown <name>` | Remove a lab and its worktrees |
-| `repolab lab teardown --force <name>` | Teardown without safety checks |
-| `repolab lab repos <name>` | List repos in a lab |
-| `repolab lab add-repo <name>` | Add a repo to an existing lab |
-| `repolab lab remove-repo <name>` | Remove a repo from an existing lab |
+| `repolab create <name>` | Create a new lab from a template |
+| `repolab list` | List all existing labs |
+| `repolab teardown <name>` | Remove a lab and its worktrees |
+| `repolab teardown --force <name>` | Teardown without safety checks |
+| `repolab repos <name>` | List repos in a lab |
+| `repolab add-repo <name>` | Add a repo to an existing lab |
+| `repolab remove-repo <name>` | Remove a repo from an existing lab |
 
 ### Template management
 
@@ -178,7 +178,7 @@ AGENTS.md or add scripts without duplicating the entire base. Chained inheritanc
 that also extends another) is not supported.
 
 Templates no longer support `post_init`. Keep setup scripts in your template and run them
-manually after `repolab lab create` once you've reviewed the generated files.
+manually after `repolab create` once you've reviewed the generated files.
 
 **Multi-environment templates:** Replace `worktree_dir` with `environments` to create
 multiple isolated worktree sets:
@@ -198,7 +198,7 @@ See [docs/templates.md](docs/templates.md) for the full template authoring refer
 
 ## Teardown safety
 
-`repolab lab teardown` and `repolab lab remove-repo` check each worktree for potential data
+`repolab teardown` and `repolab remove-repo` check each worktree for potential data
 loss before removing it:
 
 - Uncommitted changes

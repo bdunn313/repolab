@@ -1,4 +1,4 @@
-package lab
+package cmd
 
 import (
 	"fmt"
@@ -30,7 +30,7 @@ func runList(cmd *cobra.Command, args []string) error {
 
 	if len(labs) == 0 {
 		fmt.Printf("No labs found in %s\n", cfg.LabsDir)
-		fmt.Println("Create one with: repolab lab create")
+		fmt.Println("Create one with: repolab create")
 		return nil
 	}
 

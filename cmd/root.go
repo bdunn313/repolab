@@ -4,7 +4,6 @@ import (
 	"os"
 
 	cmdconfig "github.com/bdunn313/repolab/cmd/config"
-	"github.com/bdunn313/repolab/cmd/lab"
 	"github.com/bdunn313/repolab/cmd/template"
 	"github.com/spf13/cobra"
 )
@@ -27,7 +26,12 @@ func Execute() {
 func init() {
 	rootCmd.Version = version
 	rootCmd.AddCommand(initCmd)
-	rootCmd.AddCommand(lab.Cmd)
+	rootCmd.AddCommand(createCmd)
+	rootCmd.AddCommand(listCmd)
+	rootCmd.AddCommand(teardownCmd)
+	rootCmd.AddCommand(addRepoCmd)
+	rootCmd.AddCommand(removeRepoCmd)
+	rootCmd.AddCommand(reposCmd)
 	rootCmd.AddCommand(template.Cmd)
 	rootCmd.AddCommand(cmdconfig.Cmd)
 }

@@ -34,12 +34,12 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 
 - cmd: `repolab --version` → print build version (set via `-ldflags`).
 - cmd: `repolab init` → interactive first-run setup.
-- cmd: `repolab lab create [name]` → new lab dir + worktrees. flags: `-r/--repos`, `-t/--template`, `--branch`, `--yes`, `--var key=val` (repeat).
-- cmd: `repolab lab list` → list known labs.
-- cmd: `repolab lab teardown <name>` → rm worktrees, branches, lab dir. flags: `-f/--force`. safety: blocks on dirty/unmerged worktrees unless `--force`.
-- cmd: `repolab lab add-repo <lab>` → add repos to lab (huh multi-select from registered).
-- cmd: `repolab lab remove-repo <lab>` → rm repos from lab. flags: `-f/--force`.
-- cmd: `repolab lab repos <lab>` → print lab repo table.
+- cmd: `repolab create [name]` → new lab dir + worktrees. flags: `-r/--repos`, `-t/--template`, `--branch`, `--yes`, `--var key=val` (repeat).
+- cmd: `repolab list` → list known labs.
+- cmd: `repolab teardown <name>` → rm worktrees, branches, lab dir. flags: `-f/--force`. safety: blocks on dirty/unmerged worktrees unless `--force`.
+- cmd: `repolab add-repo <lab>` → add repos to lab (huh multi-select from registered).
+- cmd: `repolab remove-repo <lab>` → rm repos from lab. flags: `-f/--force`.
+- cmd: `repolab repos <lab>` → print lab repo table.
 - cmd: `repolab template list` → list available templates.
 - cmd: `repolab template preview <name>` → show rendered `AGENTS.md`.
 - cmd: `repolab template new <name>` → scaffold user tpl. flags: `--base <tpl>` (default `multi-repo`). opens `$EDITOR`.
@@ -83,6 +83,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V14: ∀ test-helper `git init` whose branch name is asserted downstream → pin via `git init -b <name>`. ⊥ rely on ambient `init.defaultBranch` (unset on CI runner → `master`; often set to `main` on dev machines, masking the bug locally).
 - V15: `config repo list` output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`.
 - V16: `README.md` §Commands = current §I cmd list (cmd + subcommand + flags). ∀ cmd/subcommand add|change → README updated same change. drift checked via `/check`.
+- V17: main-path cmds (`create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`) ! top-level, ⊥ nested under `lab`. non-main-path cmds (`template`,`config`) ! stay subcommand-nested. (issue #5)
 
 ## §T TASKS
 
@@ -110,6 +111,7 @@ T21|x|impl `config repo-dir add/list/remove` cmds|I
 T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, non-recursive boundary) — `internal/config` cov|V11,V13
 T23|x|wire `config repo list` to `cfg.ResolvedRepos` (fix B3)|V15,I
 T24|x|sync README §Commands w/ current cmd list (currently missing `config repo-dir add/list/remove`)|V16,I
+T25|x|flatten `lab` subcmds → top-level: `create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`. keep `template`,`config` nested. rm `cmd/lab` grouping, register cmds on root (issue #5)|V17,I
 
 ## §B BUGS
 

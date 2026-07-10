@@ -153,7 +153,7 @@ Limitations:
 Templates do not support `post_init`. If your template includes setup scripts, they are
 generated like any other file and are not run automatically.
 
-Recommended workflow after `repolab lab create`:
+Recommended workflow after `repolab create`:
 
 1. Review generated scripts in the new lab directory
 2. Run the scripts you want explicitly
