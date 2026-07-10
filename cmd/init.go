@@ -11,6 +11,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const (
+	repoModeIndividual = "individual"
+	repoModeRepoDirs   = "repo-dirs"
+	repoModeBoth       = "both"
+)
+
 var initCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Initialize repolab configuration",
@@ -67,13 +73,57 @@ func runInit(cmd *cobra.Command, args []string) error {
 	cfg.TemplatesDir = templatesDir
 	cfg.BranchFormat = branchFormat
 
-	// Repo registration
+	// Repo registration mode
+	var mode string
+	err = huh.NewForm(
+		huh.NewGroup(
+			huh.NewSelect[string]().
+				Title("How would you like to register repos?").
+				Options(
+					huh.NewOption("Individual repos", repoModeIndividual),
+					huh.NewOption("Watched repo-dirs (auto-discover children)", repoModeRepoDirs),
+					huh.NewOption("Both", repoModeBoth),
+				).
+				Value(&mode),
+		),
+	).Run()
+	if err != nil {
+		return err
+	}
+
+	if mode == repoModeIndividual || mode == repoModeBoth {
+		if err := registerRepos(cfg); err != nil {
+			return err
+		}
+	}
+	if mode == repoModeRepoDirs || mode == repoModeBoth {
+		if err := registerRepoDirs(cfg); err != nil {
+			return err
+		}
+	}
+
+	if err := config.Save(cfg); err != nil {
+		return fmt.Errorf("saving config: %w", err)
+	}
+
+	cfgDir, _ := config.Dir()
+	fmt.Printf("\nConfig saved to %s/config.toml\n", cfgDir)
+	fmt.Printf("Labs directory: %s\n", cfg.LabsDir)
+	fmt.Printf("Templates directory: %s\n", cfg.TemplatesDir)
+	fmt.Printf("Registered repos: %d\n", len(cfg.Repos))
+	fmt.Printf("Registered repo-dirs: %d\n", len(cfg.RepoDirs))
+
+	return nil
+}
+
+// registerRepos interactively registers individual repos onto cfg.Repos.
+func registerRepos(cfg *config.Config) error {
 	addMore := true
 	for addMore {
 		var repoPath string
 		var confirmed bool
 
-		err = huh.NewForm(
+		err := huh.NewForm(
 			huh.NewGroup(
 				huh.NewInput().
 					Title("Register a repo (leave blank to finish)").
@@ -158,15 +208,86 @@ func runInit(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if err := config.Save(cfg); err != nil {
-		return fmt.Errorf("saving config: %w", err)
-	}
+	return nil
+}
 
-	cfgDir, _ := config.Dir()
-	fmt.Printf("\nConfig saved to %s/config.toml\n", cfgDir)
-	fmt.Printf("Labs directory: %s\n", cfg.LabsDir)
-	fmt.Printf("Templates directory: %s\n", cfg.TemplatesDir)
-	fmt.Printf("Registered repos: %d\n", len(cfg.Repos))
+// registerRepoDirs interactively registers watched repo directories onto
+// cfg.RepoDirs, reusing the same directory-existence validation as
+// `config repo-dir add`. Mutates cfg in-memory rather than calling
+// config.AddRepoDir, which reloads from disk and would drop the labs/templates/
+// branch-format and repo edits already staged on cfg by this same run.
+func registerRepoDirs(cfg *config.Config) error {
+	addMore := true
+	for addMore {
+		var dirPath string
+		var confirmed bool
+
+		err := huh.NewForm(
+			huh.NewGroup(
+				huh.NewInput().
+					Title("Register a watched repo dir (leave blank to finish)").
+					Description("Directory whose immediate git-repo children are discovered live").
+					Value(&dirPath),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
+
+		if dirPath == "" {
+			break
+		}
+
+		normalized, normErr := pathutil.NormalizePath(dirPath)
+		if normErr != nil {
+			fmt.Printf("  Error normalizing path: %s\n", normErr)
+			continue
+		}
+		dirPath = normalized
+
+		isDup := false
+		for _, d := range cfg.RepoDirs {
+			if d == dirPath {
+				fmt.Printf("  Skipping %s (already registered)\n", dirPath)
+				isDup = true
+				break
+			}
+		}
+		if isDup {
+			continue
+		}
+
+		if info, statErr := os.Stat(dirPath); statErr != nil || !info.IsDir() {
+			fmt.Printf("  Warning: %s does not appear to be a directory\n", dirPath)
+			err = huh.NewForm(
+				huh.NewGroup(
+					huh.NewConfirm().
+						Title("Add it anyway?").
+						Value(&confirmed),
+				),
+			).Run()
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				continue
+			}
+		}
+
+		cfg.RepoDirs = append(cfg.RepoDirs, dirPath)
+		fmt.Printf("  + %s\n", dirPath)
+
+		err = huh.NewForm(
+			huh.NewGroup(
+				huh.NewConfirm().
+					Title("Add another repo-dir?").
+					Value(&addMore),
+			),
+		).Run()
+		if err != nil {
+			return err
+		}
+	}
 
 	return nil
 }
