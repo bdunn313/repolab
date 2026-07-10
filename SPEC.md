@@ -82,7 +82,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V12: ≥1 integration test → full lifecycle (config → repo register → lab create → lab list → lab teardown) on `t.TempDir()` w/ throwaway git repos. ⊥ network. ⊥ user $HOME.
 - V13: ∀ T closing work in a V11 critical pkg → re-verify V11 (`go test ./internal/... -cover`) before marking `x`. ⊥ close on stale/assumed cov.
 - V14: ∀ test-helper `git init` whose branch name is asserted downstream → pin via `git init -b <name>`. ⊥ rely on ambient `init.defaultBranch` (unset on CI runner → `master`; often set to `main` on dev machines, masking the bug locally).
-- V15: `config repo list` output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`.
+- V15: ∀ cmd/ call site listing/selecting repos for actual use (`create`, `add-repo`, `config show`, `config repo list`) → output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`. exempt: registration-management call sites where explicit-only is the intended semantic (`init`, `config repo add`, `config repo remove`). grep-tested — `internal/config/reposelection_test.go` scans `cmd/**/*.go` for raw `cfg.Repos` outside the exempt list. (amended 2026-07-10, was scoped only to `config repo list`, B5)
 - V16: `README.md` §Commands = current §I cmd list (cmd + subcommand + flags). ∀ cmd/subcommand add|change → README updated same change. drift checked via `/check`.
 - V17: main-path cmds (`create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`) ! top-level, ⊥ nested under `lab`. non-main-path cmds (`template`,`config`) ! stay subcommand-nested. (issue #5)
 - V18: full cmd tree (root + ∀ subcommand, recursive) `--help` output ! match golden fixture. mismatch → test fail. expected on intentional CLI shape change (cmd/subcommand/flag/arg add|rm|rename) ∴ regen golden + review diff; unexpected fail ⟹ regression.
@@ -116,6 +116,7 @@ T23|x|wire `config repo list` to `cfg.ResolvedRepos` (fix B3)|V15,I
 T24|x|sync README §Commands w/ current cmd list (currently missing `config repo-dir add/list/remove`)|V16,I
 T25|x|flatten `lab` subcmds → top-level: `create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`. keep `template`,`config` nested. rm `cmd/lab` grouping, register cmds on root (issue #5)|V17,I
 T26|x|add cmd/ help-output snapshot test: walk full cobra cmd tree recursive, golden-file diff, stdlib `testing` only, `-update`-style regen flag|V18,V10,C
+T27|x|fix `create`/`add-repo`/`config show` to read `cfg.ResolvedRepos` (fix B5); broaden V15 to cover all repo-selection call sites; add `internal/config/reposelection_test.go` grep-scan guard|V15,B5
 
 ## §B BUGS
 
@@ -124,3 +125,4 @@ B1|2026-07-09|`config.go` `Load`/`Save`/`Dir`/`AddRepo`/`RemoveRepo` shipped w/o
 B2|2026-07-09|`internal/git` test helpers (`initRepo`/`initRepoWithRemote`, worktree_exec_test.go) ran bare `git init`; local branch name = ambient `init.defaultBranch` (unset on GH Actions runner → `master`) but 4 tests hardcode `"main"` → CI-only failures (issue #3), passed on dev machines w/ global `init.defaultBranch=main`|V14, fixed via `git init -b main`
 B3|2026-07-09|`cmd/config/repo/list.go` reads `cfg.Repos` not `cfg.ResolvedRepos`; `repo_dirs` discovered repos computed in `Load()` (config.go:85) had no consumer despite §I.49 promising merged list|V15
 B4|2026-07-10|README.md §Configuration `config.toml` example/narrative (T20 `repo_dirs` field, T21 `config repo-dir add`) never updated when those shipped; V16 only guarded the §Commands table, not the config-file schema example, so drift went undetected|T24 amend + V19
+B5|2026-07-10|`cmd/create.go`, `cmd/add_repo.go`, `cmd/config/show.go` read `cfg.Repos` not `cfg.ResolvedRepos` — same root cause as B3, but T23's fix only rewired `config repo list`; V15 as written didn't cover sibling repo-selection call sites, so `create` never saw `repo_dirs`-discovered repos|V15 amend + T27

@@ -40,7 +40,7 @@ func runAddRepo(cmd *cobra.Command, args []string) error {
 	}
 
 	var available []config.RepoEntry
-	for _, r := range cfg.Repos {
+	for _, r := range cfg.ResolvedRepos {
 		if !inLab[r.Path] {
 			available = append(available, r)
 		}
