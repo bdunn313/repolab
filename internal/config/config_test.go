@@ -180,6 +180,34 @@ func TestScanRepoDirs_FollowsSymlinkedChild(t *testing.T) {
 	}
 }
 
+// TestScanRepoDirs_NonRecursiveBoundary verifies that only immediate children
+// of a watched dir are scanned — a repo nested two levels deep is ignored,
+// even though its ancestor dir sits directly under the watched dir.
+func TestScanRepoDirs_NonRecursiveBoundary(t *testing.T) {
+	watched, err := pathutil.NormalizePath(t.TempDir())
+	if err != nil {
+		t.Fatalf("normalizing watched dir: %v", err)
+	}
+
+	directRepo := filepath.Join(watched, "direct-repo")
+	if err := os.MkdirAll(filepath.Join(directRepo, ".git"), 0o755); err != nil {
+		t.Fatalf("setup direct repo: %v", err)
+	}
+
+	nestedRepo := filepath.Join(watched, "outer", "inner-repo")
+	if err := os.MkdirAll(filepath.Join(nestedRepo, ".git"), 0o755); err != nil {
+		t.Fatalf("setup nested repo: %v", err)
+	}
+
+	discovered := scanRepoDirs([]string{watched})
+	if len(discovered) != 1 {
+		t.Fatalf("expected 1 discovered repo (immediate child only), got %d: %+v", len(discovered), discovered)
+	}
+	if discovered[0].Path != directRepo {
+		t.Errorf("discovered path: got %q, want %q", discovered[0].Path, directRepo)
+	}
+}
+
 // TestMergeRepos_DedupesByNormalizedPath verifies that a repo present in both
 // the explicit list and the discovered list collapses to a single entry,
 // with the explicit entry taking precedence.
