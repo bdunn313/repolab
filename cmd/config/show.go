@@ -28,11 +28,11 @@ func runShow(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Templates dir:    %s\n", templatesDir)
 	fmt.Println()
 
-	if len(cfg.Repos) == 0 {
+	if len(cfg.ResolvedRepos) == 0 {
 		fmt.Println("Registered repos: (none)")
 	} else {
 		fmt.Println("Registered repos:")
-		for i, r := range cfg.Repos {
+		for i, r := range cfg.ResolvedRepos {
 			fmt.Printf("  %d.  %s\n", i+1, r.Path)
 		}
 	}

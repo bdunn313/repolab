@@ -42,7 +42,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if len(cfg.Repos) == 0 {
+	if len(cfg.ResolvedRepos) == 0 {
 		return fmt.Errorf("no repos registered — run `repolab init` first")
 	}
 
@@ -75,13 +75,13 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	// Select repos — flag or interactive
 	var selectedRepoPaths []string
 	if reposFlag != "" {
-		selectedRepoPaths, err = resolveRepos(reposFlag, cfg.Repos)
+		selectedRepoPaths, err = resolveRepos(reposFlag, cfg.ResolvedRepos)
 		if err != nil {
 			return err
 		}
 	} else {
-		repoOptions := make([]huh.Option[string], 0, len(cfg.Repos))
-		for _, r := range cfg.Repos {
+		repoOptions := make([]huh.Option[string], 0, len(cfg.ResolvedRepos))
+		for _, r := range cfg.ResolvedRepos {
 			repoOptions = append(repoOptions, huh.NewOption(
 				fmt.Sprintf("%-30s %s", filepath.Base(r.Path), r.Path),
 				r.Path,
