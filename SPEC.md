@@ -34,7 +34,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 ## §I INTERFACES
 
 - cmd: `repolab --version` → print build version (set via `-ldflags`).
-- cmd: `repolab init` → interactive first-run setup.
+- cmd: `repolab init` → interactive first-run setup. repo registration: prompt mode — individual repos | watched repo-dirs (`repo_dirs`) | both. loops chosen mode(s) til user done.
 - cmd: `repolab create [name]` → new lab dir + worktrees. flags: `-r/--repos`, `-t/--template`, `--branch`, `--yes`, `--var key=val` (repeat).
 - cmd: `repolab list` → list known labs.
 - cmd: `repolab teardown <name>` → rm worktrees, branches, lab dir. flags: `-f/--force`. safety: blocks on dirty/unmerged worktrees unless `--force`.
@@ -87,6 +87,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V17: main-path cmds (`create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`) ! top-level, ⊥ nested under `lab`. non-main-path cmds (`template`,`config`) ! stay subcommand-nested. (issue #5)
 - V18: full cmd tree (root + ∀ subcommand, recursive) `--help` output ! match golden fixture. mismatch → test fail. expected on intentional CLI shape change (cmd/subcommand/flag/arg add|rm|rename) ∴ regen golden + review diff; unexpected fail ⟹ regression.
 - V19: `README.md` §Configuration `config.toml` example ! omit any field in §I file schema (`labs_dir`,`templates_dir`,`branch_format?`,`[[repos]]`,`repo_dirs?[]`). ∀ config field add|rm → README §Configuration updated same change. drift checked via `/check` (manual, like V16 — no automated test per V10).
+- V20: `init` repo registration ! offer mode choice — individual repos | repo-dirs | both. ⊥ individual-repos-only flow. (issue #7)
 
 ## §T TASKS
 
@@ -117,6 +118,7 @@ T24|x|sync README §Commands w/ current cmd list (currently missing `config repo
 T25|x|flatten `lab` subcmds → top-level: `create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`. keep `template`,`config` nested. rm `cmd/lab` grouping, register cmds on root (issue #5)|V17,I
 T26|x|add cmd/ help-output snapshot test: walk full cobra cmd tree recursive, golden-file diff, stdlib `testing` only, `-update`-style regen flag|V18,V10,C
 T27|x|fix `create`/`add-repo`/`config show` to read `cfg.ResolvedRepos` (fix B5); broaden V15 to cover all repo-selection call sites; add `internal/config/reposelection_test.go` grep-scan guard|V15,B5
+T28|x|init: add repo-registration mode prompt (individual \| repo-dirs \| both), loop chosen mode(s), reuse `config repo-dir add` validation path|V20,I,C
 
 ## §B BUGS
 
