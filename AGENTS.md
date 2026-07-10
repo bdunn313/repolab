@@ -2,6 +2,8 @@
 
 This file provides context for AI coding sessions working on the `repolab` codebase.
 
+Make sure to always do work on a feature branch!
+
 ## What repolab does
 
 `repolab` is a CLI tool that creates isolated multi-repo lab environments for AI-assisted
