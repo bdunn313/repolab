@@ -225,10 +225,12 @@ path = "/Users/you/Code/repo-a"
 
 [[repos]]
 path = "/Users/you/Code/repo-b"
+
+repo_dirs = ["/Users/you/Code"]  # watched dirs; immediate git-repo children are discovered live
 ```
 
-Run `repolab init` to configure this interactively, or use `repolab config set` and
-`repolab config repo add` to update individual values.
+Run `repolab init` to configure this interactively, or use `repolab config set`,
+`repolab config repo add`, and `repolab config repo-dir add` to update individual values.
 
 ## Design
 

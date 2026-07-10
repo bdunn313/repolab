@@ -86,6 +86,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V16: `README.md` §Commands = current §I cmd list (cmd + subcommand + flags). ∀ cmd/subcommand add|change → README updated same change. drift checked via `/check`.
 - V17: main-path cmds (`create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`) ! top-level, ⊥ nested under `lab`. non-main-path cmds (`template`,`config`) ! stay subcommand-nested. (issue #5)
 - V18: full cmd tree (root + ∀ subcommand, recursive) `--help` output ! match golden fixture. mismatch → test fail. expected on intentional CLI shape change (cmd/subcommand/flag/arg add|rm|rename) ∴ regen golden + review diff; unexpected fail ⟹ regression.
+- V19: `README.md` §Configuration `config.toml` example ! omit any field in §I file schema (`labs_dir`,`templates_dir`,`branch_format?`,`[[repos]]`,`repo_dirs?[]`). ∀ config field add|rm → README §Configuration updated same change. drift checked via `/check` (manual, like V16 — no automated test per V10).
 
 ## §T TASKS
 
@@ -122,3 +123,4 @@ id|date|cause|fix
 B1|2026-07-09|`config.go` `Load`/`Save`/`Dir`/`AddRepo`/`RemoveRepo` shipped w/o tests; cov fell to 68.1% (< V11 70% floor)|T19 + V13
 B2|2026-07-09|`internal/git` test helpers (`initRepo`/`initRepoWithRemote`, worktree_exec_test.go) ran bare `git init`; local branch name = ambient `init.defaultBranch` (unset on GH Actions runner → `master`) but 4 tests hardcode `"main"` → CI-only failures (issue #3), passed on dev machines w/ global `init.defaultBranch=main`|V14, fixed via `git init -b main`
 B3|2026-07-09|`cmd/config/repo/list.go` reads `cfg.Repos` not `cfg.ResolvedRepos`; `repo_dirs` discovered repos computed in `Load()` (config.go:85) had no consumer despite §I.49 promising merged list|V15
+B4|2026-07-10|README.md §Configuration `config.toml` example/narrative (T20 `repo_dirs` field, T21 `config repo-dir add`) never updated when those shipped; V16 only guarded the §Commands table, not the config-file schema example, so drift went undetected|T24 amend + V19
