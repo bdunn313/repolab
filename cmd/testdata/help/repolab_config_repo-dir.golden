@@ -1,0 +1,14 @@
+Add, list, and remove watched directories whose immediate git-repo children are discovered live.
+
+Usage:
+  repolab config repo-dir [command]
+
+Available Commands:
+  add         Register a watched repo directory
+  list        List watched repo directories
+  remove      Remove a watched repo directory
+
+Flags:
+  -h, --help   help for repo-dir
+
+Use "repolab config repo-dir [command] --help" for more information about a command.

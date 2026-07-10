@@ -1,0 +1,15 @@
+Set a scalar configuration value.
+
+Supported keys:
+  labs_dir       Directory where labs are created
+  templates_dir  Directory for custom templates (empty = built-in only)
+
+Example:
+  repolab config set labs_dir ~/Projects/Labs
+  repolab config set templates_dir ~/.config/repolab/templates
+
+Usage:
+  repolab config set <key> <value> [flags]
+
+Flags:
+  -h, --help   help for set

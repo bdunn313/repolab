@@ -1,0 +1,7 @@
+List watched repo directories
+
+Usage:
+  repolab config repo-dir list [flags]
+
+Flags:
+  -h, --help   help for list

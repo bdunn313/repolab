@@ -1,0 +1,19 @@
+Create a new custom template by copying an existing template.
+
+By default the built-in multi-repo template is used as the starting point.
+Use --base to scaffold from any available template (e.g. ab-test):
+
+  repolab template new my-ab-variant --base ab-test
+
+The new template is placed in your configured templates_dir. If templates_dir is
+not set in your config, you will be prompted for a directory.
+
+After scaffolding, the template's .repolab.tpl.yml is opened in $EDITOR (or
+$VISUAL) so you can update the name and description immediately.
+
+Usage:
+  repolab template new <name> [flags]
+
+Flags:
+      --base string   Template to use as a starting point (default: multi-repo) (default "multi-repo")
+  -h, --help          help for new

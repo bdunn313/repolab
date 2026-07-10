@@ -1,0 +1,7 @@
+List available templates
+
+Usage:
+  repolab template list [flags]
+
+Flags:
+  -h, --help   help for list

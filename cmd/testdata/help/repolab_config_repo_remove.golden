@@ -1,0 +1,7 @@
+Interactively remove a repo from the global registry. Does not delete worktrees.
+
+Usage:
+  repolab config repo remove [flags]
+
+Flags:
+  -h, --help   help for remove

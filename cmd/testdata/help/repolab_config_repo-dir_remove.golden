@@ -1,0 +1,7 @@
+Interactively remove a watched directory from the registry. Does not affect the repos discovered under it.
+
+Usage:
+  repolab config repo-dir remove [flags]
+
+Flags:
+  -h, --help   help for remove

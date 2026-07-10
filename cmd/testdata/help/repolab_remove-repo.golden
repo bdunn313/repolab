@@ -1,0 +1,8 @@
+Remove repos from an existing lab
+
+Usage:
+  repolab remove-repo <lab-name> [flags]
+
+Flags:
+  -f, --force   Skip safety checks and remove worktrees even if work may be lost
+  -h, --help    help for remove-repo

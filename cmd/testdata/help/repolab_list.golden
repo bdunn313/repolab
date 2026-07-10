@@ -1,0 +1,7 @@
+List all labs
+
+Usage:
+  repolab list [flags]
+
+Flags:
+  -h, --help   help for list

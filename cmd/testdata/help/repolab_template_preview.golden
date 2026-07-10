@@ -1,0 +1,7 @@
+Preview a template's AGENTS.md
+
+Usage:
+  repolab template preview <name> [flags]
+
+Flags:
+  -h, --help   help for preview

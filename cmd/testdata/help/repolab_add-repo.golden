@@ -1,0 +1,7 @@
+Add repos to an existing lab
+
+Usage:
+  repolab add-repo <lab-name> [flags]
+
+Flags:
+  -h, --help   help for add-repo

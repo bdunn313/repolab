@@ -1,0 +1,24 @@
+repolab creates ephemeral lab environments for multi-repo work
+with AI code assistants. Labs are template-driven and backed by git worktrees.
+
+Usage:
+  repolab [command]
+
+Available Commands:
+  add-repo    Add repos to an existing lab
+  completion  Generate the autocompletion script for the specified shell
+  config      Manage repolab configuration
+  create      Create a new lab
+  help        Help about any command
+  init        Initialize repolab configuration
+  list        List all labs
+  remove-repo Remove repos from an existing lab
+  repos       List repos in a lab
+  teardown    Tear down a lab (removes worktrees and lab directory)
+  template    Manage lab templates
+
+Flags:
+  -h, --help      help for repolab
+  -v, --version   version for repolab
+
+Use "repolab [command] --help" for more information about a command.

@@ -20,6 +20,7 @@ cli → ephemeral multi-repo labs for AI agents via git worktrees + go templates
 - repo-dir scan detection: ⊥ `internal/git.IsRepo`/`git rev-parse --git-dir` (upward-discovering, false-positive risk — §R1). ! stat literal `.git` entry per child via `os.ReadDir` + `os.Stat`, non-recursive. follow symlinked children via `entry.Info()`/`os.Stat` (§R2).
 - repo-dir load failure: unreachable/missing watched dir → skip + stderr warn. `Load()` ! still succeed. ⊥ hard-error whole config over one stale `repo_dirs` entry.
 - repo-dir merge: resolved repos = `[[repos]]` ∪ discovered(watched dirs), dedup by normalized abs path (reuse `internal/pathutil` normalization) before `ResolveRepoNames` collision check runs.
+- cmd/ help snapshot: golden-file diff via stdlib `testing` only. ⊥ 3rd-party snapshot lib (keep lightweight, 0 added deps).
 
 ## §R RESEARCH
 
@@ -76,7 +77,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V6: tpl preview ! render `AGENTS.md` w/ sample vars.
 - V8: branch name = `FormatBranch` output. default fmt `{{.LabName}}`. override: `--branch` flag > `config.branch_format` > default. multi-env appends `/<envName>`. result ! pass `ValidateBranchName` (git-legal).
 - V9: cmd/ pkg ∉ business logic. delegate → internal/. (audited 2026-04-24)
-- V10: tests cover `internal/...` only. cmd/ excluded (huh TUI ⊥ unit-testable).
+- V10: tests cover `internal/...` + cmd/ help-output snapshot (V18) only. cmd/ RunE logic ⊥ unit-tested (huh TUI ⊥ unit-testable).
 - V11: critical pkgs (`internal/git`, `internal/lab`, `internal/template`, `internal/pathutil`, `internal/config`) ≥ 70% line cov. measured `go test ./internal/... -cover`.
 - V12: ≥1 integration test → full lifecycle (config → repo register → lab create → lab list → lab teardown) on `t.TempDir()` w/ throwaway git repos. ⊥ network. ⊥ user $HOME.
 - V13: ∀ T closing work in a V11 critical pkg → re-verify V11 (`go test ./internal/... -cover`) before marking `x`. ⊥ close on stale/assumed cov.
@@ -84,6 +85,7 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V15: `config repo list` output = `cfg.ResolvedRepos` (merged `[[repos]]` ∪ discovered). ⊥ raw `cfg.Repos`.
 - V16: `README.md` §Commands = current §I cmd list (cmd + subcommand + flags). ∀ cmd/subcommand add|change → README updated same change. drift checked via `/check`.
 - V17: main-path cmds (`create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`) ! top-level, ⊥ nested under `lab`. non-main-path cmds (`template`,`config`) ! stay subcommand-nested. (issue #5)
+- V18: full cmd tree (root + ∀ subcommand, recursive) `--help` output ! match golden fixture. mismatch → test fail. expected on intentional CLI shape change (cmd/subcommand/flag/arg add|rm|rename) ∴ regen golden + review diff; unexpected fail ⟹ regression.
 
 ## §T TASKS
 
@@ -112,6 +114,7 @@ T22|.|tests: repo-dir scan (symlink child, missing dir, dedup vs `[[repos]]`, no
 T23|x|wire `config repo list` to `cfg.ResolvedRepos` (fix B3)|V15,I
 T24|x|sync README §Commands w/ current cmd list (currently missing `config repo-dir add/list/remove`)|V16,I
 T25|x|flatten `lab` subcmds → top-level: `create`,`list`,`teardown`,`add-repo`,`remove-repo`,`repos`. keep `template`,`config` nested. rm `cmd/lab` grouping, register cmds on root (issue #5)|V17,I
+T26|x|add cmd/ help-output snapshot test: walk full cobra cmd tree recursive, golden-file diff, stdlib `testing` only, `-update`-style regen flag|V18,V10,C
 
 ## §B BUGS
 

@@ -1,0 +1,7 @@
+List registered repos
+
+Usage:
+  repolab config repo list [flags]
+
+Flags:
+  -h, --help   help for list

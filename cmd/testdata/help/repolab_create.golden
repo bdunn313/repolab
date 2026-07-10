@@ -1,0 +1,12 @@
+Create a new lab
+
+Usage:
+  repolab create [name] [flags]
+
+Flags:
+      --branch string     branch name template (overrides config branch_format)
+  -h, --help              help for create
+  -r, --repos string      comma-separated list of repo names to include (bypasses interactive selection)
+  -t, --template string   template name to use (bypasses interactive selection)
+      --var stringArray   set custom template variable (key=value, repeatable)
+      --yes               skip confirmation prompt

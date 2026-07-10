@@ -1,0 +1,8 @@
+Tear down a lab (removes worktrees and lab directory)
+
+Usage:
+  repolab teardown <name> [flags]
+
+Flags:
+  -f, --force   Skip safety checks and remove lab directory even if worktree removal fails
+  -h, --help    help for teardown

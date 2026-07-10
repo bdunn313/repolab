@@ -1,0 +1,14 @@
+List and preview available lab templates.
+
+Usage:
+  repolab template [command]
+
+Available Commands:
+  list        List available templates
+  new         Scaffold a new custom template from an existing template
+  preview     Preview a template's AGENTS.md
+
+Flags:
+  -h, --help   help for template
+
+Use "repolab template [command] --help" for more information about a command.

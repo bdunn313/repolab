@@ -1,0 +1,7 @@
+Add a repo path to the global registry so it can be used in labs.
+
+Usage:
+  repolab config repo add <path> [flags]
+
+Flags:
+  -h, --help   help for add

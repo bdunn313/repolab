@@ -1,0 +1,7 @@
+Display the current repo set for a lab, reading from .repolab.yml.
+
+Usage:
+  repolab repos <lab-name> [flags]
+
+Flags:
+  -h, --help   help for repos

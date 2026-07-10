@@ -1,0 +1,14 @@
+Add, list, and remove repos from the global registry.
+
+Usage:
+  repolab config repo [command]
+
+Available Commands:
+  add         Register a repo
+  list        List registered repos
+  remove      Remove a registered repo
+
+Flags:
+  -h, --help   help for repo
+
+Use "repolab config repo [command] --help" for more information about a command.

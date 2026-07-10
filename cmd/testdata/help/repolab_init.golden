@@ -1,0 +1,7 @@
+Interactive setup: configure the labs directory and register repos.
+
+Usage:
+  repolab init [flags]
+
+Flags:
+  -h, --help   help for init

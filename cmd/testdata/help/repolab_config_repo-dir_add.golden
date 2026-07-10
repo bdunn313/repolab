@@ -1,0 +1,7 @@
+Add a directory to the watch list; its immediate git-repo children are discovered live on every config load.
+
+Usage:
+  repolab config repo-dir add <path> [flags]
+
+Flags:
+  -h, --help   help for add
