@@ -88,6 +88,12 @@ R3|prior art|ghq (x-motemen/ghq) discovers repos under root dir via `filepath.Wa
 - V18: full cmd tree (root + ∀ subcommand, recursive) `--help` output ! match golden fixture. mismatch → test fail. expected on intentional CLI shape change (cmd/subcommand/flag/arg add|rm|rename) ∴ regen golden + review diff; unexpected fail ⟹ regression.
 - V19: `README.md` §Configuration `config.toml` example ! omit any field in §I file schema (`labs_dir`,`templates_dir`,`branch_format?`,`[[repos]]`,`repo_dirs?[]`). ∀ config field add|rm → README §Configuration updated same change. drift checked via `/check` (manual, like V16 — no automated test per V10).
 - V20: `init` repo registration ! offer mode choice — individual repos | repo-dirs | both. ⊥ individual-repos-only flow. (issue #7)
+- V21: ∀ cmd/ site resolving tpl by name (`create`,`template preview`,`template new`) → `PrintWarnings(warnings)` ! run before return, incl. err path. ⊥ discard via `_`. invalid user tpl ∉ discovery ⟹ bare "not found" w/ no cause. (B6)
+- V22: `--var` ! strict. undeclared key → err. malformed (⊥ `k=v`) → err ∀ tpl, incl. tpl w/ 0 declared vars. `select` var value ! ∈ `options`. ⊥ silent drop/accept. (B7,B9)
+- V23: `--yes` + declared var w/o `default` → ⊥ silent empty. `collectCustomVars` docstring ! match actual behavior. policy ? — err vs documented-empty unresolved. (B8)
+- V24: user-facing docs ! cover full tpl-authoring surface — ∀ tpl var ∈ §I.60, ∀ `.repolab.tpl.yml` field ∈ §I.57, ∀ `create` flag. README = overview + link; `docs/templates.md` = reference. broadens V16 (cmds only) + V19 (config.toml only). (B10)
+- V25: README §Configuration `config.toml` example ! parse as valid TOML w/ intended semantics — ∀ top-level key before first `[[repos]]`. field presence ⊥ sufficient (V19 gap). (B11)
+- V26: docs ⊥ assert literal branch pattern (`repolab/<lab>/<repo>`). ! reference `branch_format` + `DefaultBranchFormat` = `{{.LabName}}`. ∀ doc naming a Go symbol → symbol ! exist. (B12)
 
 ## §T TASKS
 
@@ -119,6 +125,10 @@ T25|x|flatten `lab` subcmds → top-level: `create`,`list`,`teardown`,`add-repo`
 T26|x|add cmd/ help-output snapshot test: walk full cobra cmd tree recursive, golden-file diff, stdlib `testing` only, `-update`-style regen flag|V18,V10,C
 T27|x|fix `create`/`add-repo`/`config show` to read `cfg.ResolvedRepos` (fix B5); broaden V15 to cover all repo-selection call sites; add `internal/config/reposelection_test.go` grep-scan guard|V15,B5
 T28|x|init: add repo-registration mode prompt (individual \| repo-dirs \| both), loop chosen mode(s), reuse `config repo-dir add` validation path|V20,I,C
+T29|.|surface tpl discovery warnings: `create.go:143` ⊥ `_`; `preview.go:31` + `new.go:82` PrintWarnings before err return|V21,B6
+T30|.|strict `--var`: err on undeclared key, malformed pair (incl. 0-var tpl), select value ∉ `options`|V22,B7,B9
+T31|.|resolve `--yes` no-default policy (?), impl + fix wrong `collectCustomVars` docstring|V23,B8
+T32|x|document custom tpl vars (README + `docs/templates.md`); fix README TOML key ordering; fix stale branch-naming docs; add AGENTS.md docs-before-commit rule|V24,V25,V26,B10,B11,B12
 
 ## §B BUGS
 
@@ -128,3 +138,10 @@ B2|2026-07-09|`internal/git` test helpers (`initRepo`/`initRepoWithRemote`, work
 B3|2026-07-09|`cmd/config/repo/list.go` reads `cfg.Repos` not `cfg.ResolvedRepos`; `repo_dirs` discovered repos computed in `Load()` (config.go:85) had no consumer despite §I.49 promising merged list|V15
 B4|2026-07-10|README.md §Configuration `config.toml` example/narrative (T20 `repo_dirs` field, T21 `config repo-dir add`) never updated when those shipped; V16 only guarded the §Commands table, not the config-file schema example, so drift went undetected|T24 amend + V19
 B5|2026-07-10|`cmd/create.go`, `cmd/add_repo.go`, `cmd/config/show.go` read `cfg.Repos` not `cfg.ResolvedRepos` — same root cause as B3, but T23's fix only rewired `config repo list`; V15 as written didn't cover sibling repo-selection call sites, so `create` never saw `repo_dirs`-discovered repos|V15 amend + T27
+B6|2026-07-30|tpl discovery warnings dropped at 3 call sites: `cmd/template/preview.go:31` + `cmd/template/new.go:82` `return err` before `PrintWarnings(warnings)`; `cmd/create.go:143` discards via `_` on all paths (w/ `-t` the `List` branch @:112-116 never runs). `FindByName` returns warnings correctly on err (`template.go:227`) — only consumers drop them. ⟹ tpl w/ invalid `variables` silently ∉ discovery, user sees only `template "x" not found`|V21 + T29
+B7|2026-07-30|`collectCustomVars` (`cmd/create.go:233`) builds result by iterating `varSpecs`, never `flagVals` ⟹ `--var Foo=bar` for undeclared `Foo` silently dropped. early return @:240 (0 declared vars) also shadows `parseVarFlags` ⟹ malformed `--var novalue` ⊥ validated|V22 + T30
+B8|2026-07-30|`--yes` + declared var w/o `default` → `result[name] = spec.Default` (empty str, `create.go:256`), but docstring @:232 claims "variables without defaults produce an error". silent empty ⟹ confusing downstream abort when var ∈ `branch_format`: `invalid branch name "lab10/"`|V23 + T31
+B9|2026-07-30|`select` `options` ⊥ enforced for `--var` — validated only in `huh.NewSelect` interactive path + meta `default` check (`validate.go:96`). `--var Env=BOGUS` accepted, rendered, persisted to `custom_vars`|V22 + T30
+B10|2026-07-30|custom tpl vars (§I.57 `variables[]`, §I.60 `.Custom`, §I.63 prompt) shipped w/ 0 user-facing docs — absent from README var table, `.repolab.tpl.yml` field table, and all 3 `docs/templates.md` var tables. only trace = `--var` line in `create --help`. V16 guards §Commands table only, V19 config.toml only ⟹ tpl-authoring surface unguarded, feature undiscoverable|V24 + T32
+B11|2026-07-30|README §Configuration example wrote `repo_dirs` after `[[repos]]` blocks; TOML assigns it to the last `[[repos]]` table ⟹ documented example silently ineffective (verified go-toml v2.2.4: top-level `repo_dirs`=nil, lands in `repos[1]`). V19 (B4 fix) required the field be *present*, ⊥ that the example be *valid*|V25 + T32
+B12|2026-07-30|`docs/templates.md` asserted branches = `repolab/<lab>/<repo>` + `repolab/<lab>/<env>/<repo>`; AGENTS.md/CLAUDE.md repeated it and cited `git.BranchName`. stale since T13 shipped `branch_format` — actual `DefaultBranchFormat` = `{{.LabName}}` (`worktree.go:87`), `git.BranchName` no longer exists. docs never updated w/ T13|V26 + T32

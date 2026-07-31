@@ -67,6 +67,7 @@ repolab teardown my-feature
 | Command | Description |
 |---|---|
 | `repolab create <name>` | Create a new lab from a template |
+| `repolab create --var K=V <name>` | Create a lab, setting a custom template variable (repeatable) |
 | `repolab list` | List all existing labs |
 | `repolab teardown <name>` | Remove a lab and its worktrees |
 | `repolab teardown --force <name>` | Teardown without safety checks |
@@ -108,6 +109,7 @@ these variables:
 | `{{.Date}}` | ISO 8601 creation date |
 | `{{.Repos}}` | Slice of repos (single-env mode), each with `.Name`, `.Path`, `.WorktreePath`, `.Branch` |
 | `{{.Environments}}` | Slice of environments (A/B mode), each with `.Name` and `.Repos` |
+| `{{.Custom}}` | Values for variables the template declares, e.g. `{{.Custom.IssueKey}}` |
 
 ### Built-in templates
 
@@ -169,6 +171,7 @@ All fields:
 | `worktree_dir` | yes* | Directory for repo worktrees, relative to lab dir |
 | `extends` | no | Name of a base template to inherit files from (no chaining) |
 | `environments` | no | List of environments for A/B-style templates (replaces `worktree_dir`) |
+| `variables` | no | Custom variables collected at `repolab create` time and rendered as `{{.Custom.<Name>}}` |
 
 *Required unless `environments` is set.
 
@@ -194,6 +197,40 @@ environments:
 In environment mode, use `{{.Environments}}` instead of `{{.Repos}}` in your template
 files. Each environment has `.Name` (string) and `.Repos` (same fields as single-env repos).
 
+### Custom template variables
+
+A template can declare variables that `repolab create` collects and renders as
+`{{.Custom.<Name>}}`:
+
+```yaml
+variables:
+  - name: IssueKey
+    description: Issue key (e.g. ABC-123)
+    default: NO-ISSUE
+  - name: Env
+    description: Target environment
+    type: select              # "string" (default) or "select"
+    options: [staging, prod]
+    default: staging
+```
+
+```bash
+repolab create fix-login -t feature-lab --var IssueKey=ABC-123 --var Env=prod --yes
+```
+
+Values come from `--var Name=value` first, then the declared `default` under `--yes`,
+otherwise an interactive prompt. They are saved to the lab's `.repolab.yml` under
+`custom_vars` and reused by `add-repo`, and they can be referenced from `branch_format`.
+
+Two things to know up front: a variable must be declared by the template to be usable —
+`--var` keys the template doesn't declare are silently dropped (tracked by
+[issue #11](https://github.com/bdunn313/repolab/issues/11)) — and a template with an
+invalid `variables` block is dropped from discovery, with the reason printed only by
+`repolab template list` on stderr.
+
+See [Custom variables](docs/templates.md#custom-variables) in the template authoring
+reference for the full field list, precedence rules, validation errors, and gotchas.
+
 See [docs/templates.md](docs/templates.md) for the full template authoring reference.
 
 ## Teardown safety
@@ -217,20 +254,32 @@ investigate and retry.
 Config lives at `~/.config/repolab/config.toml`:
 
 ```toml
-labs_dir = "~/Labs"       # where labs are created
+labs_dir = "~/Labs"        # where labs are created
 templates_dir = ""         # path to custom templates dir; empty = embedded only
+branch_format = "{{.LabName}}"   # optional; Go template for branch names
+repo_dirs = ["/Users/you/Code"]  # watched dirs; immediate git-repo children are discovered live
+
+# Keep all top-level keys above the [[repos]] blocks. TOML assigns any key written
+# after a [[repos]] header to that table, so a trailing `branch_format` or `repo_dirs`
+# is silently ignored — no error, it just never takes effect.
 
 [[repos]]
 path = "/Users/you/Code/repo-a"
 
 [[repos]]
 path = "/Users/you/Code/repo-b"
-
-repo_dirs = ["/Users/you/Code"]  # watched dirs; immediate git-repo children are discovered live
 ```
 
-Run `repolab init` to configure this interactively, or use `repolab config set`,
-`repolab config repo add`, and `repolab config repo-dir add` to update individual values.
+`branch_format` accepts `{{.LabName}}`, `{{.RepoName}}`, `{{.EnvName}}`, and custom
+template variables (`{{.Custom.IssueKey}}`); in multi-environment labs the environment
+name is appended. `repolab create --branch` overrides it for a single lab. If the format
+resolves to an invalid git branch name — for example a custom variable that ends up empty
+— lab creation fails and nothing is created, so give any variable you reference a
+`default`.
+
+Run `repolab init` to configure this interactively (including `branch_format`), or use
+`repolab config set`, `repolab config repo add`, and `repolab config repo-dir add` to
+update individual values.
 
 ## Design
 
